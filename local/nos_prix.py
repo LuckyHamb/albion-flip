@@ -10,6 +10,9 @@ FICHIER = os.path.join(DOSSIER, "nos_prix.json")
 BRUT = os.path.join(DOSSIER, "dernier_envoi.json")  # dernier envoi reçu, pour vérifier le format
 ORIGINES = {"https://luckyhamb.github.io", "http://localhost:8765", "http://127.0.0.1:8765"}
 MAX_AGE = 24 * 3600  # on oublie les ordres vus il y a plus de 24 h
+APP = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dossier albion-flip : l'app servie en local
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
+         ".webmanifest": "application/manifest+json", ".png": "image/png", ".ico": "image/x-icon"}
 
 verrou = threading.Lock()
 ordres = {}  # id -> {i, q, l, p, n, t, s}  (objet, qualité, lieu, prix, quantité, type, vu à)
@@ -83,11 +86,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(400)
         self.end_headers()
 
-    def do_GET(self):
-        if self.path.split("?")[0] != "/ordres":
+    def fichier(self, chemin):  # sert les fichiers de l'app (même origine = pas de blocage « réseau local »)
+        nom = chemin.lstrip("/") or "index.html"
+        complet = os.path.realpath(os.path.join(APP, nom))
+        ext = os.path.splitext(complet)[1]
+        if not complet.startswith(APP + os.sep) or ext not in TYPES or os.sep + "local" + os.sep in complet or not os.path.isfile(complet):
             self.send_response(404)
             self.end_headers()
             return
+        with open(complet, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", TYPES[ext])
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        chemin = self.path.split("?")[0]
+        if chemin != "/ordres":
+            return self.fichier(chemin)
         with verrou:
             data = json.dumps({"maintenant": time.time(), "ordres": list(ordres.values())}).encode()
         self.send_response(200)

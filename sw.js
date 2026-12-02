@@ -1,4 +1,4 @@
-const C="albion-flip-v24",SHELL=["./","index.html","app.js","items.json","manifest.webmanifest","icon-192.png","icon-512.png"];
+const C="albion-flip-v26",SHELL=["./","index.html","app.js","items.json","manifest.webmanifest","icon-192.png","icon-512.png"];
 // cache "reload"/"no-cache" : toujours redemander la dernière version à GitHub (sinon le cache navigateur garde l'ancienne ~10 min).
 self.addEventListener("install",e=>e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
