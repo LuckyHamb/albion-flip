@@ -1,6 +1,6 @@
 const CITIES=["Caerleon","Bridgewatch","Fort Sterling","Lymhurst","Martlock","Thetford","Brecilien","Black Market"];
 const CITY_FR={"Black Market":"Marché noir (Caerleon)"};
-const QUAL=["","","Bonne","Remarquable","Excellente","Chef-d'œuvre"];
+const QUAL=["","Normale","Bonne","Remarquable","Excellente","Chef-d'œuvre"];
 const MATS=["RUNE","SOUL","RELIC"],MAT_FR=["runes","âmes","reliques"];
 const $=id=>document.getElementById(id);
 let DATA=null,CACHE={};
@@ -137,7 +137,7 @@ function show(list){
     const rk=document.createElement("span");rk.className="rank"+(i<3?" r"+(i+1):"");rk.textContent=i+1;ic.append(img,rk);
     const mid=document.createElement("div");mid.style.minWidth="0";
     const n=document.createElement("div");n.className="name";n.textContent=r.it[1];
-    const tg=document.createElement("span");tg.className="tag";tg.textContent=`T${r.it[3]}.${r.it[4]}`+(r.q>1?" · "+QUAL[r.q]:"");n.appendChild(tg);
+    const tg=document.createElement("span");tg.className="tag";tg.textContent=`T${r.it[3]}.${r.it[4]} · qualité ${QUAL[r.q]}`;n.appendChild(tg);
     const f=document.createElement("div");f.className="flow";
     const b1=document.createElement("b");b1.textContent=fmt(r.buy);const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";
     const b2=document.createElement("b");b2.textContent=fmt(r.sell);
