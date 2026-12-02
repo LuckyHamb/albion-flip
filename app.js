@@ -48,7 +48,7 @@ async function run(){
   const from=$("from").value,to=$("to").value;
   if(from===to){status("Choisis deux villes différentes.");return}
   ["from","to","server","mode","age","cat","tier","budget"].forEach(id=>store(id,$(id).value));store("premium",$("premium").checked?"1":"0");store("upg",$("upg").checked?"1":"0");
-  $("go").disabled=true;$("prog").style.width="0";
+  $("go").disabled=true;$("prog").style.width="0";skeleton();
   try{
     const D=await loadItems();
     const cat=$("cat").value,tier=$("tier").value;
@@ -121,24 +121,35 @@ function compute(rows,byId,from,to){
   return out.sort((x,y)=>y.profit-x.profit).slice(0,60);
 }
 
+const ENCH_VAR=["var(--e0)","var(--e1)","var(--e2)","var(--e3)","var(--e4)"];
+function skeleton(){const box=$("list");box.textContent="";for(let i=0;i<4;i++){const d=document.createElement("div");d.className="skel";box.appendChild(d)}}
 function show(list){
   const box=$("list");box.textContent="";
-  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent="Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long, une autre catégorie ou d'autres villes.";box.appendChild(d);status("0 résultat.");return}
-  status(`${list.length} flips rentables, du plus gros profit au plus petit.`);
-  for(const r of list){
-    const row=document.createElement("div");row.className="row";
+  $("stats").hidden=!list.length;
+  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent="Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);status("0 résultat.");return}
+  $("s-n").textContent=list.length;$("s-best").textContent="+"+fmt(list[0].profit);
+  $("s-top").textContent="+"+fmt(list.slice(0,10).reduce((s,r)=>s+r.profit,0));
+  status(`Classés du plus gros profit au plus petit · mis à jour à ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`);
+  list.forEach((r,i)=>{
+    const row=document.createElement("article");row.className="row";
+    const ic=document.createElement("div");ic.className="icon";ic.style.setProperty("--ec",ENCH_VAR[r.it[4]]||ENCH_VAR[0]);
     const img=document.createElement("img");img.loading="lazy";img.alt="";img.src=`https://render.albiononline.com/v1/item/${encodeURIComponent(r.it[0])}.png?size=104&quality=${r.q}`;
-    const mid=document.createElement("div");
+    const rk=document.createElement("span");rk.className="rank"+(i<3?" r"+(i+1):"");rk.textContent=i+1;ic.append(img,rk);
+    const mid=document.createElement("div");mid.style.minWidth="0";
     const n=document.createElement("div");n.className="name";n.textContent=r.it[1];
     const tg=document.createElement("span");tg.className="tag";tg.textContent=`T${r.it[3]}.${r.it[4]}`+(r.q>1?" · "+QUAL[r.q]:"");n.appendChild(tg);
-    const m=document.createElement("div");m.className="meta";
-    m.append(r.city&&$("from").value==="all"?`Achat à ${r.city} `:"Achat ");const b1=document.createElement("b");b1.textContent=fmt(r.buy);m.append(b1," → vente ");const b2=document.createElement("b");b2.textContent=fmt(r.sell);m.append(b2,` · prix vus il y a ${ago(r.ab)} / ${ago(r.sb)}`);
-    mid.append(n,m);
-    if(r.up){const u=document.createElement("div");u.className="meta";u.textContent="Amélioration : "+r.up;mid.appendChild(u)}
-    const p=document.createElement("div");p.className="profit";p.textContent="+"+fmt(r.profit);
-    const s=document.createElement("small");s.textContent=r.pct.toFixed(0)+" % · "+(r.mode==="instant"?"vente immédiate":"ordre de vente");p.appendChild(s);
-    row.append(img,mid,p);box.appendChild(row);
-  }
+    const f=document.createElement("div");f.className="flow";
+    const b1=document.createElement("b");b1.textContent=fmt(r.buy);const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";
+    const b2=document.createElement("b");b2.textContent=fmt(r.sell);
+    const ag=document.createElement("span");ag.className="age";ag.textContent=`vu il y a ${ago(Math.max(r.ab,r.sb))}`;
+    f.append(r.city&&$("from").value==="all"?`${r.city} `:"",b1,ar,b2,ag);
+    mid.append(n,f);
+    if(r.up){const u=document.createElement("div");u.className="upg";u.textContent="Amélioration : "+r.up;mid.appendChild(u)}
+    const p=document.createElement("div");p.className="profit";
+    const g=document.createElement("span");g.className="gain";g.textContent="+"+fmt(r.profit);
+    const s=document.createElement("small");s.textContent=r.pct.toFixed(0)+" % de marge";p.append(g,s);
+    row.append(ic,mid,p);box.appendChild(row);
+  });
 }
 
 $("go").onclick=run;
