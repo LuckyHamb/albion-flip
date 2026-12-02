@@ -69,7 +69,7 @@ async function run(quick){
     if($("upg").checked)for(const t of [4,5,6,7,8])for(const m of MATS)ids.push(`T${t}_${m}`);
     const chunks=[];for(let i=0;i<ids.length;i+=250)chunks.push(ids.slice(i,i+250));
     const ck=[host,from,to,cat,tier,$("upg").checked].join("|");
-    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);OPP=opps(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
+    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);NEWEST=newest(CACHE.rows,from);OPP=opps(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
     const rows=[];let done=0,next=0,failed=0;
     status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
@@ -83,13 +83,14 @@ async function run(quick){
     if(!failed&&!quick)CACHE={key:ck,at:Date.now(),rows};
     if(!quick)LAST_FULL=Date.now();
     const list=compute(rows,byId,from,to);hotSave(host,list,quick);
-    NEWEST=Math.min(...rows.filter(r=>r.city===from&&r.sell_price_min).map(r=>ageMin(r.sell_price_min_date)));
+    NEWEST=newest(rows,from);
     LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);render();
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
   $("go").disabled=false;
 }
 
+function newest(rows,from){return Math.min(...rows.filter(r=>r.city===from&&r.sell_price_min).map(r=>ageMin(r.sell_price_min_date)))}
 function compute(rows,byId,from,to){
   CALC_AT=Date.now();
   const maxAge=+$("age").value,budget=+$("budget").value||Infinity,tax=$("premium").checked?.04:.08;
@@ -149,9 +150,15 @@ let LAST=[],CALC_AT=0,PREV=null;
 function doneLoad(){try{return JSON.parse(store("done")||"{}")}catch(e){return {}}}
 function priceT(r){return CALC_AT-Math.min(r.ab,r.sb)*60000}
 function pinKey(r){return r.it[0]+"|"+r.q+"|"+(r.from?r.from[0]:"")}
-function pinsLoad(){try{return JSON.parse(store("pins")||"[]")}catch(e){return []}}
+function pinsLoad(){try{const p=JSON.parse(store("pins")||"[]");return Array.isArray(p)?p.filter(x=>x&&validR(x.r)):[]}catch(e){return []}}
 // Chaque action (garder, retirer, fait) est un événement : appliqué ici, puis envoyé à l'équipe.
+function validR(r){return r&&Array.isArray(r.it)&&r.it.length>4&&typeof r.profit==="number"}
 function applyEv(ev){
+  if(!ev||typeof ev!=="object"||(ev.k!==undefined&&typeof ev.k!=="string"))return;
+  if(ev.t==="pin"&&!validR(ev.r))return;
+  if(ev.t==="done"&&!(ev.d&&typeof ev.d.at==="number"&&typeof ev.d.t==="number"))return;
+  if(ev.info&&!(typeof ev.info.n==="string"&&typeof ev.info.p==="number"))delete ev.info;
+  if(ev.by!==undefined)ev.by=String(ev.by).slice(0,20);
   let p=pinsLoad();const d=doneLoad(),now=Date.now();
   if(ev.t==="pin"&&!p.some(x=>x.k===ev.k))p.push({k:ev.k,at:ev.at,r:ev.r,by:ev.by});
   if(ev.t==="done"&&ev.info){const L=logLoad();if(!L.some(x=>x.at===ev.d.at&&x.k===ev.k)){L.push({k:ev.k,at:ev.d.at,by:ev.by||"?",n:ev.info.n,p:ev.info.p});store("log",JSON.stringify(L.slice(-50)))}}
@@ -297,5 +304,5 @@ let AUTO=null;
 // Auto : scan rapide des objets rentables récents chaque minute, scan complet toutes les 10 min.
 $("auto").onchange=()=>{clearInterval(AUTO);AUTO=null;store("auto",$("auto").checked?"1":"0");
   if($("auto").checked){CACHE={};if(!$("go").disabled)run(false);AUTO=setInterval(()=>{if(!$("go").disabled&&!document.hidden){CACHE={};run(Date.now()-LAST_FULL<FULL_EVERY)}},60000)}};
-fillCities();teamUI();teamSync();loadItems().catch(()=>status("Impossible de charger la liste des objets."));
+fillCities();teamUI();loadItems().catch(()=>status("Impossible de charger la liste des objets.")).finally(teamSync);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
