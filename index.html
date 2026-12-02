@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Albion Flip</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://render.albiononline.com; connect-src 'self' https://europe.albion-online-data.com https://west.albion-online-data.com https://east.albion-online-data.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout : outil sobre — une barre de réglages compacte, puis le classement en liste dense. */
+:root{
+  --bg:#0b0c0e;--panel:#121417;--raise:#181b1f;--line:#23272d;--fg:#ececef;--muted:#878d96;
+  --accent:#e2b65a;--good:#4ccf86;--bad:#ef6b63;
+  --body:"Inter",system-ui,-apple-system,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f6f6f4;--panel:#ffffff;--raise:#f1f1ee;--line:#e3e2dd;--fg:#16181b;--muted:#6b7078;--accent:#a8791a;--good:#17864a;--bad:#c23b33;color-scheme:light}}
+:root[data-theme="light"]{--bg:#f6f6f4;--panel:#ffffff;--raise:#f1f1ee;--line:#e3e2dd;--fg:#16181b;--muted:#6b7078;--accent:#a8791a;--good:#17864a;--bad:#c23b33;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--body);-webkit-font-smoothing:antialiased;
+  padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;gap:12px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--accent);display:grid;place-items:center;color:var(--bg);font:700 15px var(--body)}
+h1{font:650 1.15rem/1.2 var(--body);margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0;font-size:.85rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.route{display:grid;grid-template-columns:1fr 40px 1fr;gap:8px;align-items:end}
+label{display:flex;flex-direction:column;gap:5px;font-size:.72rem;font-weight:500;color:var(--muted);min-width:0}
+select,input{font:500 .95rem var(--body);color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0;appearance:none;-webkit-appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:26px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.swap{background:var(--raise);border:1px solid var(--line);color:var(--fg);border-radius:8px;height:40px;width:40px;font-size:1rem;cursor:pointer}
+.swap:hover{border-color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.check{flex-direction:row;align-items:center;gap:8px;font-size:.85rem;font-weight:500;color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer}
+.check input{width:15px;height:15px;margin:0;accent-color:var(--accent);appearance:auto;-webkit-appearance:checkbox;padding:0}
+.go{font:600 .95rem var(--body);background:var(--fg);color:var(--bg);border:0;border-radius:8px;padding:12px;cursor:pointer}
+.go:hover{opacity:.9}.go:disabled{opacity:.5;cursor:wait}
+.bar{height:2px;background:var(--line);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.status{color:var(--muted);font-size:.82rem;min-height:1.2em}
+.list{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{padding:10px 12px;display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row:hover{background:var(--raise)}
+.row img{width:44px;height:44px}
+.name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.tag{display:inline-block;font:500 .7rem var(--mono);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px;color:var(--muted);vertical-align:1px}
+.meta{font:500 .76rem var(--mono);color:var(--muted);margin-top:2px}
+.meta b{color:var(--fg);font-weight:500}
+.profit{text-align:right;font:600 .95rem var(--mono);color:var(--good);white-space:nowrap}
+.profit small{display:block;font:500 .72rem var(--body);color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:28px 12px}
+.note{color:var(--muted);font-size:.75rem;margin:0}
+@media (max-width:480px){.row{grid-template-columns:36px 1fr}.row img{width:36px;height:36px}.profit{grid-column:2;text-align:left}}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">⇄</div>
+    <div><h1>Albion Flip</h1><p class="sub">Les objets les plus rentables entre deux HDV</p></div>
+  </header>
+
+  <section class="panel" aria-label="Réglages">
+    <div class="route">
+      <label>J'achète à <select id="from"></select></label>
+      <button class="swap" id="swap" type="button" aria-label="Inverser les villes">⇄</button>
+      <label>Je revends à <select id="to"></select></label>
+    </div>
+    <div class="grid">
+      <label>Serveur
+        <select id="server"><option value="europe">Europe</option><option value="west">Amériques</option><option value="east">Asie</option></select></label>
+      <label>Vente
+        <select id="mode"><option value="order">Ordre de vente</option><option value="instant">Vente immédiate</option></select></label>
+      <label>Budget max / objet
+        <input id="budget" type="number" inputmode="numeric" min="0" step="1000" placeholder="Illimité"></label>
+      <label>Prix vieux de max
+        <select id="age"><option value="30">30 min</option><option value="60">1 h</option><option value="180" selected>3 h</option><option value="720">12 h</option><option value="1440">24 h</option></select></label>
+      <label>Catégorie
+        <select id="cat"><option value="all">Tout</option></select></label>
+      <label>Tier
+        <select id="tier"><option value="all">Tous</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    </div>
+    <div class="opts">
+      <label class="check"><input id="premium" type="checkbox" checked> Premium (taxe 4 %)</label>
+      <label class="check"><input id="upg" type="checkbox"> Améliorer avant de revendre</label>
+      <label class="check"><input id="auto" type="checkbox"> Scan automatique (toutes les 4 min)</label>
+    </div>
+    <button class="go" id="go" type="button">Trouver les flips</button>
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <div class="status" id="status" role="status"></div>
+  </section>
+
+  <section class="list" id="list" aria-label="Résultats">
+    <div class="empty">Choisis tes villes puis appuie sur « Trouver les flips ».</div>
+  </section>
+
+  <p class="note">Prix : Albion Online Data Project (relevés par les joueurs). Vérifie toujours le prix en jeu avant d'acheter. Taxe de vente 4 % (premium) ou 8 %, plus 2,5 % de frais pour un ordre de vente.</p>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
