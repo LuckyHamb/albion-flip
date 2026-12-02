@@ -135,7 +135,9 @@ function pic(id,q,e,label,cls,title){
   const f=document.createElement("figure");f.className="pic "+cls;f.title=title;
   const ic=document.createElement("div");ic.className="icon";ic.style.setProperty("--ec",ENCH_VAR[e]||ENCH_VAR[0]);
   const img=document.createElement("img");img.loading="lazy";img.alt=title;img.src=`https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=104&quality=${q}`;
-  const c=document.createElement("figcaption");c.textContent=label;ic.appendChild(img);f.append(ic,c);return f}
+  const c=document.createElement("figcaption");c.textContent=label;ic.appendChild(img);f.append(ic,c);
+  if(cls!=="mat"){const qb=document.createElement("span");qb.className="qual q"+q;qb.textContent=QUAL[q];f.appendChild(qb)}
+  return f}
 function skeleton(){const box=$("list");box.textContent="";for(let i=0;i<4;i++){const d=document.createElement("div");d.className="skel";box.appendChild(d)}}
 // Flips « gardés » : restent en haut, même après un nouveau scan, jusqu'à ce qu'on les retire.
 let LAST=[];
