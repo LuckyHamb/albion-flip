@@ -260,7 +260,7 @@ async function ours(rows,byId,from,to){
 function teamFlips(ev){if(LOCAL_OK||!DATA||!Array.isArray(ev.list)||typeof ev.at!=="number"||ev.at<OURS_AT)return;
   const I=new Map(DATA.items.map(y=>[y[0],y]));
   OURS=ev.list.slice(0,15).map(x=>unpack(x,ev.at,I)).filter(Boolean);OURS_BY=String(ev.by||"?").slice(0,20);OURS_AT=ev.at}
-function oursInfo(){if(LOCAL_OK)return "Seulement les prix vus par ton client Albion Data (sur ce PC). ×N = combien le marché noir en demande à ce prix.";
+function oursInfo(){if(!LOCAL_OK&&/Windows/.test(navigator.userAgent))return "Ce PC ne joint pas notre serveur « Nos prix ». 1) Lance « Lancer nos prix.bat ». 2) Autorise l'accès au réseau local : menu ⋮ de la fenêtre → Infos sur le site → Accès au réseau local → Autoriser, puis Actualiser."+(OURS_AT?` (En attendant : flips envoyés par ${OURS_BY}.)`:"");if(LOCAL_OK)return "Seulement les prix vus par ton client Albion Data (sur ce PC). ×N = combien le marché noir en demande à ce prix.";
   return OURS_AT?`Flips calculés avec les prix vus par ${OURS_BY}, envoyés il y a ${ago((Date.now()-OURS_AT)/60000)}. ×N = combien le marché noir en demande.`:"Les flips « Nos prix » viennent du PC de l'équipe qui lance « Lancer nos prix.bat »."}
 function render(keep){feed();$("opp-n").textContent=OPP.length?OPP.length:"";$("ours-n").textContent=OURS.length?OURS.length:"";
   $("ours-info").hidden=TAB!=="ours";$("ours-info").textContent=oursInfo();show(TAB==="opp"?OPP:TAB==="ours"?OURS:LAST,keep)}
