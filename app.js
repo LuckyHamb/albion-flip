@@ -56,7 +56,7 @@ async function run(quick){
   const from=$("from").value,to=$("to").value;
   if(from===to){status("Choisis deux villes différentes.");return}
   ["from","to","server","mode","age","cat","tier","budget"].forEach(id=>store(id,$(id).value));store("premium",$("premium").checked?"1":"0");store("upg",$("upg").checked?"1":"0");
-  $("go").disabled=true;$("prog").style.width="0";skeleton();
+  $("go").disabled=true;$("prog").style.width="0";if(!LAST.length)skeleton();
   try{
     const D=await loadItems();
     const cat=$("cat").value,tier=$("tier").value;
@@ -72,12 +72,12 @@ async function run(quick){
     const rows=[];let done=0,next=0,failed=0;
     status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
-    // 2 demandes en parallèle : ~2 par seconde, sous la limite du serveur (180/min).
+    // 4 demandes en parallèle : un scan complet = ~30 demandes, sous la limite du serveur (180/min, 300/5 min).
     const worker=async()=>{while(next<chunks.length){const c=chunks[next++];
       try{rows.push(...await fetchChunk(host,c,locs))}catch(e){failed++}
       done++;$("prog").style.width=(100*done/chunks.length)+"%";status(`${quick?"Scan rapide":"Scan"}… ${done}/${chunks.length}`);
       await new Promise(s=>setTimeout(s,150))}};
-    await Promise.all([worker(),worker()]);
+    await Promise.all([worker(),worker(),worker(),worker()]);
     if(failed===chunks.length)throw new Error("Le serveur de prix ne répond pas. Réessaie dans une minute.");
     if(!failed&&!quick)CACHE={key:ck,at:Date.now(),rows};
     if(!quick)LAST_FULL=Date.now();
