@@ -88,6 +88,7 @@ async function run(quick){
 }
 
 function compute(rows,byId,from,to){
+  CALC_AT=Date.now();
   const maxAge=+$("age").value,budget=+$("budget").value||Infinity,tax=$("premium").checked?.04:.08;
   const mode=to==="Black Market"?"instant":$("mode").value;
   const key=r=>r.item_id+"|"+r.quality;const A=new Map(),B=new Map();
@@ -140,7 +141,13 @@ function pic(id,q,e,label,cls,title){
   return f}
 function skeleton(){const box=$("list");box.textContent="";for(let i=0;i<4;i++){const d=document.createElement("div");d.className="skel";box.appendChild(d)}}
 // Flips « gardés » : restent en haut, même après un nouveau scan, jusqu'à ce qu'on les retire.
-let LAST=[];
+let LAST=[],CALC_AT=0,PREV=null;
+// « Fait » : le flip disparaît jusqu'à ce que ses prix soient remis à jour (3 h max).
+function doneLoad(){try{return JSON.parse(store("done")||"{}")}catch(e){return {}}}
+function priceT(r){return CALC_AT-Math.min(r.ab,r.sb)*60000}
+function markDone(r){const d=doneLoad(),now=Date.now();d[pinKey(r)]={at:now,t:r.old?now:priceT(r)};
+  for(const k in d)if(now-d[k].at>10800000)delete d[k];store("done",JSON.stringify(d));
+  if(r.pinned)store("pins",JSON.stringify(pinsLoad().filter(x=>x.k!==pinKey(r))));show(LAST,true)}
 function pinKey(r){return r.it[0]+"|"+r.q+"|"+(r.from?r.from[0]:"")}
 function pinsLoad(){try{return JSON.parse(store("pins")||"[]")}catch(e){return []}}
 function togglePin(r){let p=pinsLoad();const k=pinKey(r);
@@ -151,8 +158,15 @@ function show(all,keepStatus){
   const pins=pinsLoad(),pk=new Set(pins.map(p=>p.k)),fresh=new Map();for(const r of all){const k=pinKey(r);if(!fresh.has(k))fresh.set(k,r)}
   const pinned=pins.map(p=>fresh.has(p.k)?{...fresh.get(p.k),pinned:true}:{...p.r,pinned:true,old:true,ab:p.r.ab+(Date.now()-p.at)/60000,sb:p.r.sb+(Date.now()-p.at)/60000});
   // Un seul flip par objet vendu (le plus rentable).
-  const seen=new Set(pinned.map(r=>r.it[0]));
-  const list=[...pinned,...all.filter(r=>!pk.has(pinKey(r))&&!seen.has(r.it[0])&&seen.add(r.it[0])).slice(0,SHOWN)];
+  const seen=new Set(pinned.map(r=>r.it[0])),dn=doneLoad(),now=Date.now();
+  const hidden=r=>{const d=dn[pinKey(r)];return d&&now-d.at<10800000&&priceT(r)<=d.t+120000};
+  const rest=all.filter(r=>!pk.has(pinKey(r))&&!hidden(r)&&!seen.has(r.it[0])&&seen.add(r.it[0])).slice(0,SHOWN);
+  const list=[...pinned,...rest];
+  // Mise en avant : flips nouveaux depuis le scan précédent, et meilleur flip s'il bat tes flips gardés.
+  const maxPin=Math.max(0,...pinned.map(r=>r.profit)),top=rest[0];
+  const isNew=r=>PREV&&!PREV.has(pinKey(r));
+  const better=top&&pinned.length&&top.profit>maxPin;
+  if(!keepStatus){if(top&&(better||isNew(top))&&!document.hasFocus())document.title="★ Meilleur flip ! – Albion Flip";PREV=new Set(rest.map(pinKey))}
   $("stats").hidden=!list.length;
   if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent="Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);status("0 résultat.");return}
   $("s-n").textContent=list.length;$("s-best").textContent="+"+fmt(list[0].profit);
@@ -164,12 +178,16 @@ function show(all,keepStatus){
     const buy=pic(src[0],r.q,src[4],"Acheter","buy",`${src[1]} T${src[3]}.${src[4]}`);
     const n0=i-pinned.length,rk=document.createElement("span");rk.className="rank"+(r.pinned?" pin":n0<3?" r"+(n0+1):"");rk.textContent=r.pinned?"★":n0+1;buy.firstChild.appendChild(rk);
     if(r.pinned)row.classList.add("pinned");
+    if(r===top&&(better||isNew(r)))row.classList.add("best");
     const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";
     ic.append(buy);
     if(r.mat)ic.append(pic(r.mat.id,1,0,"+"+r.mat.n,"mat",`${r.mat.n} ${MAT_FR[src[4]]}`));
     ic.append(ar,pic(r.it[0],r.q,r.it[4],"Vendre","sell",`${r.it[1]} T${r.it[3]}.${r.it[4]}`));
     const mid=document.createElement("div");mid.style.minWidth="0";
-    const n=document.createElement("div");n.className="name";n.textContent=r.it[1];
+    const n=document.createElement("div");n.className="name";
+    if(r===top&&better){const b=document.createElement("span");b.className="hot";b.textContent="Mieux que ton flip en cours";n.appendChild(b)}
+    else if(!r.pinned&&isNew(r)){const b=document.createElement("span");b.className="hot new";b.textContent="Nouveau";n.appendChild(b)}
+    n.append(r.it[1]);
     const tg=document.createElement("span");tg.className="tag";tg.textContent=`T${r.it[3]}.${r.it[4]} · qualité ${QUAL[r.q]}`;n.appendChild(tg);
     const f=document.createElement("div");f.className="flow";
     const b1=document.createElement("b");b1.textContent=fmt(r.buy);const ar2=document.createElement("span");ar2.className="arrow";ar2.textContent="→";
@@ -183,12 +201,16 @@ function show(all,keepStatus){
     const s=document.createElement("small");s.textContent=r.old?"plus vu rentable · ancien prix":r.pct.toFixed(0)+" % de marge";
     const pb=document.createElement("button");pb.type="button";pb.className="pinb";pb.textContent=r.pinned?"Retirer":"Garder";
     pb.title=r.pinned?"Ne plus garder ce flip en haut":"Garder ce flip en haut de la liste, même après un nouveau scan";pb.onclick=()=>togglePin(r);
-    p.append(g,s,pb);
+    const db=document.createElement("button");db.type="button";db.className="pinb done";db.textContent="Fait ✓";
+    db.title="Flip terminé : le cacher jusqu'à ce que ses prix soient remis à jour";db.onclick=()=>markDone(r);
+    const bt=document.createElement("div");bt.className="btns";bt.append(pb,db);
+    p.append(g,s,bt);
     row.append(ic,mid,p);box.appendChild(row);
   });
 }
 
 $("go").onclick=()=>run(false);
+window.addEventListener("focus",()=>{document.title="Albion Flip Caerleon"});
 let AUTO=null;
 // Auto : scan rapide des objets rentables récents chaque minute, scan complet toutes les 10 min.
 $("auto").onchange=()=>{clearInterval(AUTO);AUTO=null;store("auto",$("auto").checked?"1":"0");
