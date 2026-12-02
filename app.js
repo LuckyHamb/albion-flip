@@ -1,6 +1,6 @@
 const CITIES=["Caerleon","Bridgewatch","Fort Sterling","Lymhurst","Martlock","Thetford","Brecilien","Black Market"];
 const CITY_FR={"Black Market":"Marché noir (Caerleon)"};
-const QUAL=["","Normale","Bonne","Remarquable","Excellente","Chef-d'œuvre"];
+const QUAL=["","Normale","Acceptable","Admirable","Formidable","Exceptionnelle"]; // noms du jeu en français
 const MATS=["RUNE","SOUL","RELIC"],MAT_FR=["runes","âmes","reliques"];
 const $=id=>document.getElementById(id);
 let DATA=null,CACHE={},LAST_FULL=0;
