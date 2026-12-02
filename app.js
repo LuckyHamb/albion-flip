@@ -104,7 +104,10 @@ function compute(rows,byId,from,to){
     const cur=A.get(key(r));if(!cur||r.sell_price_min<cur.sell_price_min)A.set(key(r),r);
   }
   const out=[];
-  for(const [k,a] of A){const b=B.get(k);if(!b)continue;
+  // Au marché noir, une demande accepte la qualité demandée OU MIEUX : on prend l'offre la moins chère de qualité ≥.
+  const bestA=(id,q)=>{let r=null;for(let x=q;x<=5;x++){const a=A.get(id+"|"+x);if(a&&(!r||a.sell_price_min<r.sell_price_min))r=a}return r};
+  const bestB=(id,q)=>{let r=null;for(let x=1;x<=q;x++){const b=B.get(id+"|"+x);if(b&&b.buy_price_max&&ageMin(b.buy_price_max_date)<=maxAge&&(!r||b.buy_price_max>r.buy_price_max))r=b}return r};
+  for(const [k,b] of B){const a=mode==="instant"?bestA(b.item_id,b.quality):A.get(k);if(!a)continue;
     const buy=a.sell_price_min,ab=ageMin(a.sell_price_min_date);
     if(!buy||ab>maxAge||buy>budget)continue;
     let sell,sb;
@@ -113,7 +116,7 @@ function compute(rows,byId,from,to){
     const net=sell*(1-tax-(mode==="order"?.025:0)),profit=net-buy;
     if(profit<=0||!byId.has(a.item_id))continue;
     const pct=profit/buy*100;if(pct>300)continue; // prix aberrant probable
-    out.push({it:byId.get(a.item_id),q:a.quality,buy,sell,profit,pct,ab,sb,mode,city:a.city,n:b.buy_amount,pub:a.pub});
+    out.push({it:byId.get(a.item_id),q:b.quality,qb:a.quality,buy,sell,profit,pct,ab,sb,mode,city:a.city,n:b.buy_amount,pub:a.pub});
   }
   if($("upg").checked){
     const MP=new Map();for(const r of rows)if(r.quality===1&&/_(RUNE|SOUL|RELIC)$/.test(r.item_id))MP.set(r.city+"|"+r.item_id,r);
@@ -123,13 +126,13 @@ function compute(rows,byId,from,to){
       const mat=MP.get(a.city+"|"+`T${it[3]}_${MATS[e]}`),buy=a.sell_price_min;
       if(!mat||!mat.sell_price_min||ageMin(mat.sell_price_min_date)>maxAge*4)continue;
       if(!buy||ageMin(a.sell_price_min_date)>maxAge)continue;
-      const tgt=`${base}@${e+1}`,b=B.get(tgt+"|"+a.quality);if(!b||!byId.has(tgt))continue;
+      const tgt=`${base}@${e+1}`,b=mode==="instant"?bestB(tgt,a.quality):B.get(tgt+"|"+a.quality);if(!b||!byId.has(tgt))continue;
       let sell,sb;if(mode==="instant"){sell=b.buy_price_max;sb=ageMin(b.buy_price_max_date)}else{sell=b.sell_price_min?b.sell_price_min-1:0;sb=ageMin(b.sell_price_min_date)}
       if(!sell||sb>maxAge)continue;
       const upCost=cnt[e]*mat.sell_price_min,total=buy+upCost;if(total>budget)continue;
       const profit=sell*(1-tax-(mode==="order"?.025:0))-total;if(profit<=0)continue;
       const pct=profit/total*100;if(pct>300)continue;
-      out.push({it:byId.get(tgt),from:it,mat:{id:`T${it[3]}_${MATS[e]}`,n:cnt[e]},city:a.city,q:a.quality,buy:total,sell,profit,pct,ab:ageMin(a.sell_price_min_date),sb,mode,n:b.buy_amount,pub:a.pub,
+      out.push({it:byId.get(tgt),from:it,mat:{id:`T${it[3]}_${MATS[e]}`,n:cnt[e]},city:a.city,q:b.quality,qb:a.quality,buy:total,sell,profit,pct,ab:ageMin(a.sell_price_min_date),sb,mode,n:b.buy_amount,pub:a.pub,
         up:`${fmt(buy)} (.${e}) + ${cnt[e]} ${MAT_FR[e]} × ${fmt(mat.sell_price_min)} = ${fmt(upCost)}`});
     }
   }
@@ -250,10 +253,10 @@ function toRows(d){const g=new Map();
     if(o.t==="offer"){if(!r.sell_price_min||p<r.sell_price_min){r.sell_price_min=p;r.sell_amount=o.n;r.sell_price_min_date=iso}else if(p===r.sell_price_min){r.sell_amount+=o.n;if(iso>r.sell_price_min_date)r.sell_price_min_date=iso}}
     else if(o.t==="request"){if(p>r.buy_price_max){r.buy_price_max=p;r.buy_amount=o.n;r.buy_price_max_date=iso}else if(p===r.buy_price_max){r.buy_amount+=o.n;if(iso>r.buy_price_max_date)r.buy_price_max_date=iso}}}
   return [...g.values()]}
-function pack(r){return {i:r.it[0],f:r.from?r.from[0]:0,m:r.mat?[r.mat.id,r.mat.n]:0,q:r.q,b:Math.round(r.buy),s:r.sell,p:Math.round(r.profit),c:Math.round(r.pct),a:Math.round(Math.min(Math.max(r.ab,r.sb),1e6)),n:r.n||0,u:r.up||"",o:r.pub?1:0}}
+function pack(r){return {i:r.it[0],f:r.from?r.from[0]:0,m:r.mat?[r.mat.id,r.mat.n]:0,q:r.q,b:Math.round(r.buy),s:r.sell,p:Math.round(r.profit),c:Math.round(r.pct),a:Math.round(Math.min(Math.max(r.ab,r.sb),1e6)),n:r.n||0,u:r.up||"",o:r.pub?1:0,g:r.qb||r.q}}
 function unpack(x,at,I){const it=I.get(x.i),from=x.f?I.get(x.f):undefined,el=(Date.now()-at)/60000;
   if(!it||(x.f&&!from)||![x.q,x.b,x.s,x.p,x.c,x.a,x.n].every(v=>typeof v==="number"))return null;
-  return {it,from,mat:Array.isArray(x.m)&&typeof x.m[0]==="string"?{id:x.m[0],n:+x.m[1]||0}:undefined,q:x.q,buy:x.b,sell:x.s,profit:x.p,pct:x.c,ab:x.a+el,sb:x.a+el,n:x.n,up:typeof x.u==="string"&&x.u?x.u.slice(0,120):undefined,pub:x.o===1,mode:"instant",city:"Caerleon"}}
+  return {it,from,mat:Array.isArray(x.m)&&typeof x.m[0]==="string"?{id:x.m[0],n:+x.m[1]||0}:undefined,q:x.q,qb:typeof x.g==="number"?x.g:x.q,buy:x.b,sell:x.s,profit:x.p,pct:x.c,ab:x.a+el,sb:x.a+el,n:x.n,up:typeof x.u==="string"&&x.u?x.u.slice(0,120):undefined,pub:x.o===1,mode:"instant",city:"Caerleon"}}
 async function ours(byId,from,to){
   let d=null;try{const r=await fetch(LOCAL,{cache:"no-store"});if(r.ok)d=await r.json()}catch(e){}
   LOCAL_OK=!!d;if(!d)return;
@@ -307,7 +310,7 @@ function show(all,keepStatus){
   list.forEach((r,i)=>{
     const row=document.createElement("article");row.className="row";
     const src=r.from||r.it,ic=document.createElement("div");ic.className="trade";
-    const buy=pic(src[0],r.q,src[4],"Acheter","buy",`${src[1]} T${src[3]}.${src[4]}`);
+    const buy=pic(src[0],r.qb||r.q,src[4],"Acheter","buy",`${src[1]} T${src[3]}.${src[4]}`);
     const n0=i-pinned.length,rk=document.createElement("span");rk.className="rank"+(r.pinned?" pin":n0<3?" r"+(n0+1):"");rk.textContent=r.pinned?"★":r.n?"×"+r.n:n0+1;if(r.n){rk.classList.add("qty");rk.title=`Le marché noir en demande ${r.n} à ce prix`}buy.firstChild.appendChild(rk);
     if(r.pinned)row.classList.add("pinned");
     if(r===top&&(better||isNew(r)))row.classList.add("best");
