@@ -61,6 +61,16 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .profit small{display:block;font:500 .72rem var(--body);color:var(--muted)}
 .empty{color:var(--muted);text-align:center;padding:28px 12px}
 .note{color:var(--muted);font-size:.75rem;margin:0}
+.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button{flex:1;font:600 .9rem var(--body);color:var(--muted);background:none;border:0;border-radius:7px;padding:8px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--raise);color:var(--fg)}
+.view{display:flex;flex-direction:column;gap:14px}
+[hidden]{display:none!important}
+.chip{font:500 .85rem var(--body);color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer}
+.chip[aria-pressed="true"],.chip.on{border-color:var(--accent);color:var(--accent)}
+.mapbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mapbox canvas{display:block;width:100%;height:auto;aspect-ratio:1;touch-action:manipulation;cursor:crosshair}
+.pickrow{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:480px){.row{grid-template-columns:36px 1fr}.row img{width:36px;height:36px}.profit{grid-column:2;text-align:left}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -69,8 +79,13 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
 <div class="wrap">
   <header>
     <div class="logo" aria-hidden="true">⇄</div>
-    <div><h1>Albion Flip</h1><p class="sub">Les objets les plus rentables entre deux HDV</p></div>
+    <div><h1>Albion Flip</h1><p class="sub">Flips entre HDV et carte de récolte</p></div>
   </header>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="t-flip" aria-selected="true">Flip</button>
+    <button type="button" role="tab" id="t-carte" aria-selected="false">Carte</button>
+  </nav>
+  <div id="v-flip" class="view">
 
   <section class="panel" aria-label="Réglages">
     <div class="route">
@@ -107,8 +122,43 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
   </section>
 
   <p class="note">Prix : Albion Online Data Project (relevés par les joueurs). Vérifie toujours le prix en jeu avant d'acheter. Taxe de vente 4 % (premium) ou 8 %, plus 2,5 % de frais pour un ordre de vente.</p>
+  </div>
+
+  <div id="v-carte" class="view" hidden>
+    <section class="panel" aria-label="Zone">
+      <div class="grid">
+        <label>Zone <select id="m-zone"></select></label>
+        <label>Nouvelle zone <input id="m-newzone" type="text" maxlength="40" placeholder="ex. Fenmarch"></label>
+      </div>
+      <div class="opts">
+        <button class="chip" id="m-add" type="button">Créer la zone</button>
+        <label class="chip">Image de la carte <input id="m-bg" type="file" accept="image/*" hidden></label>
+        <button class="chip" id="m-here" type="button" aria-pressed="false">📍 Je suis ici</button>
+        <button class="chip" id="m-del" type="button">Supprimer la zone</button>
+      </div>
+      <div class="grid">
+        <label>Ressource à afficher <select id="m-type"><option value="all">Toutes</option></select></label>
+        <label>Tier minimum <select id="m-tmin"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+      </div>
+    </section>
+    <div class="mapbox"><canvas id="m-canvas" width="900" height="900" aria-label="Carte de la zone : touche pour ajouter une ressource"></canvas></div>
+    <div class="panel" id="m-pick" hidden>
+      <div class="pickrow" id="m-types"></div>
+      <div class="pickrow" id="m-tiers"></div>
+      <div class="pickrow" id="m-ench"></div>
+      <div class="opts"><button class="go" id="m-save" type="button">Ajouter</button><button class="chip" id="m-cancel" type="button">Annuler</button></div>
+    </div>
+    <div class="panel" id="m-act" hidden>
+      <div id="m-acttxt" class="name"></div>
+      <div class="opts"><button class="chip" id="m-done" type="button">Récolté</button><button class="chip" id="m-gone" type="button">Plus là (supprimer)</button><button class="chip" id="m-close" type="button">Fermer</button></div>
+    </div>
+    <button class="go" id="m-route" type="button">Calculer le chemin le plus court</button>
+    <div class="status" id="m-status" role="status">Touche la carte là où tu vois une ressource.</div>
+    <p class="note">Les points restent sur ton appareil. Astuce : fais une capture de la carte de la zone en jeu (touche M) et ajoute-la comme image de fond. Une ressource récoltée est grisée pendant 30 min, le temps qu'elle réapparaisse.</p>
+  </div>
 </div>
 
 <script src="app.js"></script>
+<script src="map.js"></script>
 </body>
 </html>
