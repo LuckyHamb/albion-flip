@@ -345,5 +345,5 @@ let AUTO=null;
 // Auto : scan rapide des objets rentables récents chaque minute, scan complet toutes les 10 min.
 $("auto").onchange=()=>{clearInterval(AUTO);AUTO=null;store("auto",$("auto").checked?"1":"0");
   if($("auto").checked){CACHE={};if(!$("go").disabled)run(false);AUTO=setInterval(()=>{if(!$("go").disabled&&!document.hidden){CACHE={};run(Date.now()-LAST_FULL<FULL_EVERY)}},60000)}};
-fillCities();teamUI();loadItems().catch(()=>status("Impossible de charger la liste des objets.")).finally(teamSync);
+fillCities();teamUI();loadItems().catch(()=>status("Impossible de charger la liste des objets.")).finally(()=>{teamSync();if(location.origin===PC&&!$("auto").checked)run(false)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
