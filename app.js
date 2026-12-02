@@ -69,7 +69,7 @@ async function run(quick){
     if($("upg").checked)for(const t of [4,5,6,7,8])for(const m of MATS)ids.push(`T${t}_${m}`);
     const chunks=[];for(let i=0;i<ids.length;i+=250)chunks.push(ids.slice(i,i+250));
     const ck=[host,from,to,cat,tier,$("upg").checked].join("|");
-    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);NEWEST=newest(CACHE.rows,from);OPP=opps(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
+    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);NEWEST=newest(CACHE.rows,from);OPP=opps(CACHE.rows,byId,from,to);await ours(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
     const rows=[];let done=0,next=0,failed=0;
     status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
@@ -84,7 +84,7 @@ async function run(quick){
     if(!quick)LAST_FULL=Date.now();
     const list=compute(rows,byId,from,to);hotSave(host,list,quick);
     NEWEST=newest(rows,from);
-    LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);render();
+    LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);await ours(rows,byId,from,to);render();
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
   $("go").disabled=false;
@@ -112,7 +112,7 @@ function compute(rows,byId,from,to){
     const net=sell*(1-tax-(mode==="order"?.025:0)),profit=net-buy;
     if(profit<=0||!byId.has(a.item_id))continue;
     const pct=profit/buy*100;if(pct>300)continue; // prix aberrant probable
-    out.push({it:byId.get(a.item_id),q:a.quality,buy,sell,profit,pct,ab,sb,mode,city:a.city});
+    out.push({it:byId.get(a.item_id),q:a.quality,buy,sell,profit,pct,ab,sb,mode,city:a.city,n:b.buy_amount});
   }
   if($("upg").checked){
     const MP=new Map();for(const r of rows)if(r.quality===1&&/_(RUNE|SOUL|RELIC)$/.test(r.item_id))MP.set(r.city+"|"+r.item_id,r);
@@ -128,7 +128,7 @@ function compute(rows,byId,from,to){
       const upCost=cnt[e]*mat.sell_price_min,total=buy+upCost;if(total>budget)continue;
       const profit=sell*(1-tax-(mode==="order"?.025:0))-total;if(profit<=0)continue;
       const pct=profit/total*100;if(pct>300)continue;
-      out.push({it:byId.get(tgt),from:it,mat:{id:`T${it[3]}_${MATS[e]}`,n:cnt[e]},city:a.city,q:a.quality,buy:total,sell,profit,pct,ab:ageMin(a.sell_price_min_date),sb,mode,
+      out.push({it:byId.get(tgt),from:it,mat:{id:`T${it[3]}_${MATS[e]}`,n:cnt[e]},city:a.city,q:a.quality,buy:total,sell,profit,pct,ab:ageMin(a.sell_price_min_date),sb,mode,n:b.buy_amount,
         up:`${fmt(buy)} (.${e}) + ${cnt[e]} ${MAT_FR[e]} × ${fmt(mat.sell_price_min)} = ${fmt(upCost)}`});
     }
   }
@@ -193,12 +193,14 @@ function togglePin(r){const k=pinKey(r);
 const NTFY="https://ntfy.sh/";let TEAM=store("team")||"",ES=null;
 function teamTopic(){return "albionflip-"+TEAM}
 function teamSend(ev){if(TEAM)fetch(NTFY+teamTopic(),{method:"POST",body:JSON.stringify(ev)}).catch(()=>{})}
-function teamMsg(txt){try{const ev=JSON.parse(txt);applyEv(ev);return ev}catch(e){}}
+function teamMsg(txt){try{const ev=JSON.parse(txt);if(ev&&ev.t==="flips"){teamFlips(ev);return ev}applyEv(ev);return ev}catch(e){}}
 async function teamSync(){if(!TEAM)return;
   try{const r=await fetch(NTFY+teamTopic()+"/json?poll=1&since=12h");
     for(const l of (await r.text()).split("\n"))if(l.trim()){const m=JSON.parse(l);if(m.event==="message")teamMsg(m.message)}
+    const r2=await fetch(NTFY+teamTopic()+"-flips/json?poll=1&since=2h");
+    for(const l of (await r2.text()).split("\n"))if(l.trim()){const m=JSON.parse(l);if(m.event==="message")teamMsg(m.message)}
     refresh()}catch(e){}
-  if(ES)ES.close();ES=new EventSource(NTFY+teamTopic()+"/sse");
+  if(ES)ES.close();ES=new EventSource(NTFY+teamTopic()+","+teamTopic()+"-flips/sse");
   ES.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==="message"){const ev=teamMsg(m.message);refresh();if(ev&&ev.t==="cfg"&&!$("go").disabled)run(false);if(ev&&ev.t==="reload"&&Date.now()-ev.at<60000)location.reload()}}catch(x){}};
   teamUI()}
 function refresh(){if(LAST.length||pinsLoad().length)render(true)}
@@ -233,8 +235,37 @@ function opps(rows,byId,from,to){
     const pct=profit/buy*100;if(pct>300)continue;
     out.push({it,q:r.quality,buy,sell:r.buy_price_max,profit,pct,ab:(Date.now()/60000-e[4]),sb:ageMin(r.buy_price_max_date),mode:"instant",city:from,opp:{ratio,usual:e[0]}})}
   return out.sort((x,y)=>y.profit-x.profit)}
-function render(keep){feed();$("opp-n").textContent=OPP.length?OPP.length:"";show(TAB==="opp"?OPP:LAST,keep)}
-for(const t of ["flip","opp"])$("tab-"+t).onclick=()=>{TAB=t;$("tab-flip").classList.toggle("on",t==="flip");$("tab-opp").classList.toggle("on",t==="opp");render(true)};
+// « Nos prix » : flips calculés seulement avec les ordres vus par NOTRE client Albion Data
+// (serveur local nos_prix.py sur le PC). Le PC envoie ses meilleurs flips à l'équipe (sujet « -flips »).
+const LOCAL="http://127.0.0.1:8099/ordres",LOC={"3005":"Caerleon","3003":"Black Market"};
+let OURS=[],LOCAL_OK=false,OURS_BY="",OURS_AT=0,OURS_SENT="";
+function toRows(d){const g=new Map();
+  for(const o of d.ordres||[]){const city=LOC[o.l];if(!city||typeof o.i!=="string")continue;const k=o.i+"|"+o.q+"|"+city;let r=g.get(k);
+    if(!r)g.set(k,r={item_id:o.i,quality:o.q,city,sell_price_min:0,sell_price_min_date:"0001",buy_price_max:0,buy_price_max_date:"0001",sell_amount:0,buy_amount:0});
+    const p=Math.round(o.p/10000),iso=new Date(o.s*1000).toISOString().slice(0,19);
+    if(o.t==="offer"){if(!r.sell_price_min||p<r.sell_price_min){r.sell_price_min=p;r.sell_amount=o.n;r.sell_price_min_date=iso}else if(p===r.sell_price_min){r.sell_amount+=o.n;if(iso>r.sell_price_min_date)r.sell_price_min_date=iso}}
+    else if(o.t==="request"){if(p>r.buy_price_max){r.buy_price_max=p;r.buy_amount=o.n;r.buy_price_max_date=iso}else if(p===r.buy_price_max){r.buy_amount+=o.n;if(iso>r.buy_price_max_date)r.buy_price_max_date=iso}}}
+  return [...g.values()]}
+function pack(r){return {i:r.it[0],f:r.from?r.from[0]:0,m:r.mat?[r.mat.id,r.mat.n]:0,q:r.q,b:Math.round(r.buy),s:r.sell,p:Math.round(r.profit),c:Math.round(r.pct),a:Math.round(Math.min(Math.max(r.ab,r.sb),1e6)),n:r.n||0,u:r.up||""}}
+function unpack(x,at,I){const it=I.get(x.i),from=x.f?I.get(x.f):undefined,el=(Date.now()-at)/60000;
+  if(!it||(x.f&&!from)||![x.q,x.b,x.s,x.p,x.c,x.a,x.n].every(v=>typeof v==="number"))return null;
+  return {it,from,mat:Array.isArray(x.m)&&typeof x.m[0]==="string"?{id:x.m[0],n:+x.m[1]||0}:undefined,q:x.q,buy:x.b,sell:x.s,profit:x.p,pct:x.c,ab:x.a+el,sb:x.a+el,n:x.n,up:typeof x.u==="string"&&x.u?x.u.slice(0,120):undefined,mode:"instant",city:"Caerleon"}}
+async function ours(rows,byId,from,to){
+  let d=null;try{const r=await fetch(LOCAL,{cache:"no-store"});if(r.ok)d=await r.json()}catch(e){}
+  LOCAL_OK=!!d;if(!d)return;
+  const mats=rows.filter(r=>/_(RUNE|SOUL|RELIC)$/.test(r.item_id)); // matériaux d'amélioration : prix publics
+  OURS=compute([...toRows(d),...mats],byId,from,to);OURS_BY=TEAM?me():"Moi";OURS_AT=Date.now();
+  const seen=new Set(),top=OURS.filter(r=>!seen.has(r.it[0])&&seen.add(r.it[0])).slice(0,15).map(pack),j=JSON.stringify(top);
+  if(TEAM&&j!==OURS_SENT){OURS_SENT=j;fetch(NTFY+teamTopic()+"-flips",{method:"POST",body:JSON.stringify({t:"flips",by:OURS_BY,at:OURS_AT,list:top})}).catch(()=>{})}}
+function teamFlips(ev){if(LOCAL_OK||!DATA||!Array.isArray(ev.list)||typeof ev.at!=="number"||ev.at<OURS_AT)return;
+  const I=new Map(DATA.items.map(y=>[y[0],y]));
+  OURS=ev.list.slice(0,15).map(x=>unpack(x,ev.at,I)).filter(Boolean);OURS_BY=String(ev.by||"?").slice(0,20);OURS_AT=ev.at}
+function oursInfo(){if(LOCAL_OK)return "Seulement les prix vus par ton client Albion Data (sur ce PC). ×N = combien le marché noir en demande à ce prix.";
+  return OURS_AT?`Flips calculés avec les prix vus par ${OURS_BY}, envoyés il y a ${ago((Date.now()-OURS_AT)/60000)}. ×N = combien le marché noir en demande.`:"Les flips « Nos prix » viennent du PC de l'équipe qui lance « Lancer nos prix.bat »."}
+function render(keep){feed();$("opp-n").textContent=OPP.length?OPP.length:"";$("ours-n").textContent=OURS.length?OURS.length:"";
+  $("ours-info").hidden=TAB!=="ours";$("ours-info").textContent=oursInfo();show(TAB==="opp"?OPP:TAB==="ours"?OURS:LAST,keep)}
+const TABS=["flip","ours","opp"];
+for(const t of TABS)$("tab-"+t).onclick=()=>{TAB=t;for(const u of TABS)$("tab-"+u).classList.toggle("on",u===t);render(true)};
 function show(all,keepStatus){
   const box=$("list");box.textContent="";
   const pins=pinsLoad(),pk=new Set(pins.map(p=>p.k)),fresh=new Map();for(const r of all){const k=pinKey(r);if(!fresh.has(k))fresh.set(k,r)}
@@ -250,7 +281,7 @@ function show(all,keepStatus){
   const better=top&&pinned.length&&top.profit>maxPin;
   if(!keepStatus&&TAB==="flip"){if(top&&(better||isNew(top))&&!document.hasFocus())document.title="★ Meilleur flip ! – Albion Flip";PREV=new Set(rest.map(pinKey))}
   $("stats").hidden=!list.length;
-  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent=TAB==="opp"?"Aucune bonne affaire repérée pour l'instant. L'app apprend les prix habituels à chaque scan : plus tu l'utilises, plus elle en trouve.":"Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);
+  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent=TAB==="ours"?"Aucun flip avec nos prix. Sur le PC : lance « Lancer nos prix.bat », puis ouvre le marché de Caerleon et le marché noir (onglet vente) en jeu.":TAB==="opp"?"Aucune bonne affaire repérée pour l'instant. L'app apprend les prix habituels à chaque scan : plus tu l'utilises, plus elle en trouve.":"Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);
     // Prix de Caerleon trop vieux pour le réglage : le dire et proposer un réglage qui marche.
     const age=$("age"),opt=[...age.options].find(o=>+o.value>=NEWEST);
     if(TAB==="flip"&&NEWEST>+age.value&&NEWEST<Infinity){d.textContent=`Personne n'a relevé les prix de Caerleon depuis ${ago(NEWEST)}. Ouvre le marché de Caerleon en jeu avec Albion Data Client, ou regarde avec des prix plus vieux.`;
@@ -264,7 +295,7 @@ function show(all,keepStatus){
     const row=document.createElement("article");row.className="row";
     const src=r.from||r.it,ic=document.createElement("div");ic.className="trade";
     const buy=pic(src[0],r.q,src[4],"Acheter","buy",`${src[1]} T${src[3]}.${src[4]}`);
-    const n0=i-pinned.length,rk=document.createElement("span");rk.className="rank"+(r.pinned?" pin":n0<3?" r"+(n0+1):"");rk.textContent=r.pinned?"★":n0+1;buy.firstChild.appendChild(rk);
+    const n0=i-pinned.length,rk=document.createElement("span");rk.className="rank"+(r.pinned?" pin":n0<3?" r"+(n0+1):"");rk.textContent=r.pinned?"★":r.n?"×"+r.n:n0+1;if(r.n){rk.classList.add("qty");rk.title=`Le marché noir en demande ${r.n} à ce prix`}buy.firstChild.appendChild(rk);
     if(r.pinned)row.classList.add("pinned");
     if(r===top&&(better||isNew(r)))row.classList.add("best");
     const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";

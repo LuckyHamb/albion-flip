@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Albion Flip Caerleon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://render.albiononline.com; connect-src 'self' https://ntfy.sh https://europe.albion-online-data.com https://west.albion-online-data.com https://east.albion-online-data.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://render.albiononline.com; connect-src 'self' http://127.0.0.1:8099 https://ntfy.sh https://europe.albion-online-data.com https://west.albion-online-data.com https://east.albion-online-data.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b0c0e">
 <link rel="manifest" href="manifest.webmanifest">
@@ -106,6 +106,8 @@ h1{font:700 1.6rem/1.1 var(--display);letter-spacing:-.02em}
 .cnt:not(:empty){margin-left:6px;font:700 .72rem var(--mono);color:#1a1305;background:var(--accent);border-radius:999px;padding:1px 7px}
 .feed{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.feed h3{margin:0 0 6px;font:700 .9rem var(--body)}.feed h3 small{font-weight:500;color:var(--muted);margin-left:6px}
 .feed ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:.82rem;color:var(--muted)}.feed b{color:var(--fg)}.feed .good{color:var(--good);font-family:var(--mono)}
+.ours-info{margin:0;font-size:.8rem;color:var(--muted)}
+.rank.qty.qty{background:var(--good);color:#06140b;border-color:var(--good);min-width:28px}
 .upg.opp{border-left-color:var(--good);color:var(--fg)}
 .team{font:inherit;font-size:.85rem;font-weight:600}.team.on{color:var(--good);border-color:var(--good)}.row.pinned .pinb{color:var(--accent)}
 .trade .arrow{color:var(--accent);font:700 1.1rem var(--mono)}
@@ -167,8 +169,9 @@ h1{font:700 1.6rem/1.1 var(--display);letter-spacing:-.02em}
     <div class="status" id="status" role="status"></div>
   </section>
 
-  <nav class="tabs" aria-label="Onglets"><button type="button" class="tab on" id="tab-flip">Flips sûrs</button><button type="button" class="tab" id="tab-opp">Bonnes affaires <span class="cnt" id="opp-n"></span></button></nav>
+  <nav class="tabs" aria-label="Onglets"><button type="button" class="tab on" id="tab-flip">Flips sûrs</button><button type="button" class="tab" id="tab-ours">Nos prix <span class="cnt" id="ours-n"></span></button><button type="button" class="tab" id="tab-opp">Bonnes affaires <span class="cnt" id="opp-n"></span></button></nav>
 
+  <p class="ours-info" id="ours-info" hidden></p>
   <section class="stats" id="stats" hidden aria-label="Résumé">
     <div class="stat"><span>Flips trouvés</span><b id="s-n">0</b></div>
     <div class="stat"><span>Meilleur profit</span><b id="s-best" class="good">0</b></div>
