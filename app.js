@@ -3,7 +3,14 @@ const CITY_FR={"Black Market":"Marché noir (Caerleon)"};
 const QUAL=["","Normale","Bonne","Remarquable","Excellente","Chef-d'œuvre"];
 const MATS=["RUNE","SOUL","RELIC"],MAT_FR=["runes","âmes","reliques"];
 const $=id=>document.getElementById(id);
-let DATA=null,CACHE={};
+let DATA=null,CACHE={},LAST_FULL=0;
+// Le marché noir n'achète que l'équipement : sacs, capes, armes, main gauche, casques, armures, bottes.
+const BM_CATS=new Set([2,3,4,5,6,7,8,9]);
+const SHOWN=20,HOT_MS=7200000,FULL_EVERY=600000; // 20 meilleurs affichés ; objets « chauds » gardés 2 h ; scan complet toutes les 10 min
+function hotLoad(srv){try{return JSON.parse(store("hot_"+srv)||"{}")}catch(e){return {}}}
+function hotSave(srv,list,quick){const h=quick?hotLoad(srv):{},now=Date.now();
+  for(const r of list.slice(0,150)){h[r.it[0]]=now;if(r.from)h[r.from[0]]=now}
+  for(const k in h)if(now-h[k]>HOT_MS)delete h[k];store("hot_"+srv,JSON.stringify(h))}
 
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 function fillCities(){
@@ -44,7 +51,7 @@ async function fetchChunk(host,ids,locs){
   throw new Error("Trop de demandes au serveur de prix, réessaie dans une minute.");
 }
 
-async function run(){
+async function run(quick){
   const from=$("from").value,to=$("to").value;
   if(from===to){status("Choisis deux villes différentes.");return}
   ["from","to","server","mode","age","cat","tier","budget"].forEach(id=>store(id,$(id).value));store("premium",$("premium").checked?"1":"0");store("upg",$("upg").checked?"1":"0");
@@ -52,27 +59,29 @@ async function run(){
   try{
     const D=await loadItems();
     const cat=$("cat").value,tier=$("tier").value;
-    const items=D.items.filter(x=>(cat==="all"||x[2]==+cat)&&(tier==="all"||x[3]==+tier));
+    const items=D.items.filter(x=>(to!=="Black Market"||(BM_CATS.has(x[2])&&!x[0].includes("_TOOL_")&&!x[1].includes("décorative")))&&(cat==="all"||x[2]==+cat)&&(tier==="all"||x[3]==+tier));
     const byId=new Map(items.map(x=>[x[0],x]));
-    const ids=items.map(x=>x[0]);
+    const host=$("server").value;
+    let ids=items.map(x=>x[0]);
+    if(quick){const h=hotLoad(host);ids=ids.filter(i=>i in h);if(ids.length<20)quick=false,ids=items.map(x=>x[0])}
     if($("upg").checked)for(const t of [4,5,6,7,8])for(const m of MATS)ids.push(`T${t}_${m}`);
     const chunks=[];for(let i=0;i<ids.length;i+=250)chunks.push(ids.slice(i,i+250));
-    const ck=[$("server").value,from,to,cat,tier,$("upg").checked].join("|");
-    if(CACHE.key===ck&&Date.now()-CACHE.at<180000){show(compute(CACHE.rows,byId,from,to));$("prog").style.width="100%";$("go").disabled=false;return}
-    const rows=[];let done=0;
-    status(`Scan de ${ids.length} objets…`);
-    const host=$("server").value;
-    const queue=chunks.slice();
+    const ck=[host,from,to,cat,tier,$("upg").checked].join("|");
+    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){show(compute(CACHE.rows,byId,from,to).slice(0,SHOWN));$("prog").style.width="100%";$("go").disabled=false;return}
+    const rows=[];let done=0,next=0,failed=0;
+    status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
-    let failed=0;
-    for(const c of queue){
+    // 2 demandes en parallèle : ~2 par seconde, sous la limite du serveur (180/min).
+    const worker=async()=>{while(next<chunks.length){const c=chunks[next++];
       try{rows.push(...await fetchChunk(host,c,locs))}catch(e){failed++}
-      done++;$("prog").style.width=(100*done/chunks.length)+"%";status(`Scan… ${done}/${chunks.length}`);
-      await new Promise(s=>setTimeout(s,350));
-    }
+      done++;$("prog").style.width=(100*done/chunks.length)+"%";status(`${quick?"Scan rapide":"Scan"}… ${done}/${chunks.length}`);
+      await new Promise(s=>setTimeout(s,150))}};
+    await Promise.all([worker(),worker()]);
     if(failed===chunks.length)throw new Error("Le serveur de prix ne répond pas. Réessaie dans une minute.");
-    if(!failed)CACHE={key:ck,at:Date.now(),rows};
-    show(compute(rows,byId,from,to));
+    if(!failed&&!quick)CACHE={key:ck,at:Date.now(),rows};
+    if(!quick)LAST_FULL=Date.now();
+    const list=compute(rows,byId,from,to);hotSave(host,list,quick);
+    show(list.slice(0,SHOWN));
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
   $("go").disabled=false;
@@ -114,14 +123,21 @@ function compute(rows,byId,from,to){
       const upCost=cnt[e]*mat.sell_price_min,total=buy+upCost;if(total>budget)continue;
       const profit=sell*(1-tax-(mode==="order"?.025:0))-total;if(profit<=0)continue;
       const pct=profit/total*100;if(pct>300)continue;
-      out.push({it:byId.get(tgt),from:it,city:a.city,q:a.quality,buy:total,sell,profit,pct,ab:ageMin(a.sell_price_min_date),sb,mode,
+      out.push({it:byId.get(tgt),from:it,mat:{id:`T${it[3]}_${MATS[e]}`,n:cnt[e]},city:a.city,q:a.quality,buy:total,sell,profit,pct,ab:ageMin(a.sell_price_min_date),sb,mode,
         up:`${fmt(buy)} (.${e}) + ${cnt[e]} ${MAT_FR[e]} × ${fmt(mat.sell_price_min)} = ${fmt(upCost)}`});
     }
   }
-  return out.sort((x,y)=>y.profit-x.profit).slice(0,60);
+  // Un seul flip par objet vendu (le plus rentable), du plus gros profit au plus petit.
+  const seen=new Set();
+  return out.sort((x,y)=>y.profit-x.profit).filter(r=>!seen.has(r.it[0])&&seen.add(r.it[0]));
 }
 
 const ENCH_VAR=["var(--e0)","var(--e1)","var(--e2)","var(--e3)","var(--e4)"];
+function pic(id,q,e,label,cls,title){
+  const f=document.createElement("figure");f.className="pic "+cls;f.title=title;
+  const ic=document.createElement("div");ic.className="icon";ic.style.setProperty("--ec",ENCH_VAR[e]||ENCH_VAR[0]);
+  const img=document.createElement("img");img.loading="lazy";img.alt=title;img.src=`https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=104&quality=${q}`;
+  const c=document.createElement("figcaption");c.textContent=label;ic.appendChild(img);f.append(ic,c);return f}
 function skeleton(){const box=$("list");box.textContent="";for(let i=0;i<4;i++){const d=document.createElement("div");d.className="skel";box.appendChild(d)}}
 function show(list){
   const box=$("list");box.textContent="";
@@ -132,17 +148,21 @@ function show(list){
   status(`Classés du plus gros profit au plus petit · mis à jour à ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`);
   list.forEach((r,i)=>{
     const row=document.createElement("article");row.className="row";
-    const ic=document.createElement("div");ic.className="icon";ic.style.setProperty("--ec",ENCH_VAR[r.it[4]]||ENCH_VAR[0]);
-    const img=document.createElement("img");img.loading="lazy";img.alt="";img.src=`https://render.albiononline.com/v1/item/${encodeURIComponent(r.it[0])}.png?size=104&quality=${r.q}`;
-    const rk=document.createElement("span");rk.className="rank"+(i<3?" r"+(i+1):"");rk.textContent=i+1;ic.append(img,rk);
+    const src=r.from||r.it,ic=document.createElement("div");ic.className="trade";
+    const buy=pic(src[0],r.q,src[4],"Acheter","buy",`${src[1]} T${src[3]}.${src[4]}`);
+    const rk=document.createElement("span");rk.className="rank"+(i<3?" r"+(i+1):"");rk.textContent=i+1;buy.firstChild.appendChild(rk);
+    const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";
+    ic.append(buy);
+    if(r.mat)ic.append(pic(r.mat.id,1,0,"+"+r.mat.n,"mat",`${r.mat.n} ${MAT_FR[src[4]]}`));
+    ic.append(ar,pic(r.it[0],r.q,r.it[4],"Vendre","sell",`${r.it[1]} T${r.it[3]}.${r.it[4]}`));
     const mid=document.createElement("div");mid.style.minWidth="0";
     const n=document.createElement("div");n.className="name";n.textContent=r.it[1];
     const tg=document.createElement("span");tg.className="tag";tg.textContent=`T${r.it[3]}.${r.it[4]} · qualité ${QUAL[r.q]}`;n.appendChild(tg);
     const f=document.createElement("div");f.className="flow";
-    const b1=document.createElement("b");b1.textContent=fmt(r.buy);const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";
+    const b1=document.createElement("b");b1.textContent=fmt(r.buy);const ar2=document.createElement("span");ar2.className="arrow";ar2.textContent="→";
     const b2=document.createElement("b");b2.textContent=fmt(r.sell);
     const ag=document.createElement("span");ag.className="age";ag.textContent=`vu il y a ${ago(Math.max(r.ab,r.sb))}`;
-    f.append(r.city&&$("from").value==="all"?`${r.city} `:"",b1,ar,b2,ag);
+    f.append(r.city&&$("from").value==="all"?`${r.city} `:"",b1,ar2,b2,ag);
     mid.append(n,f);
     if(r.up){const u=document.createElement("div");u.className="upg";u.textContent="Amélioration : "+r.up;mid.appendChild(u)}
     const p=document.createElement("div");p.className="profit";
@@ -152,9 +172,10 @@ function show(list){
   });
 }
 
-$("go").onclick=run;
+$("go").onclick=()=>run(false);
 let AUTO=null;
+// Auto : scan rapide des objets rentables récents chaque minute, scan complet toutes les 10 min.
 $("auto").onchange=()=>{clearInterval(AUTO);AUTO=null;store("auto",$("auto").checked?"1":"0");
-  if($("auto").checked){CACHE={};if(!$("go").disabled)run();AUTO=setInterval(()=>{if(!$("go").disabled&&!document.hidden){CACHE={};run()}},240000)}};
+  if($("auto").checked){CACHE={};if(!$("go").disabled)run(false);AUTO=setInterval(()=>{if(!$("go").disabled&&!document.hidden){CACHE={};run(Date.now()-LAST_FULL<FULL_EVERY)}},60000)}};
 fillCities();loadItems().catch(()=>status("Impossible de charger la liste des objets."));
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
