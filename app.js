@@ -10,8 +10,8 @@ function fillCities(){
   for(const id of ["from","to"]){const s=$(id);
     if(id==="from"){const o=document.createElement("option");o.value="all";o.textContent="Toutes les villes (la moins chère)";s.appendChild(o)}
     for(const c of CITIES){if(id==="from"&&c==="Black Market")continue;const o=document.createElement("option");o.value=c;o.textContent=CITY_FR[c]||c;s.appendChild(o)}}
-  $("from").value=store("from")||"Martlock";$("to").value=store("to")||"Caerleon";
-  for(const id of ["server","mode","age","cat","tier","budget"]){const v=store(id);if(v!==null&&v!==undefined)$(id).value=v}
+  $("from").value="Caerleon";$("to").value="Black Market";
+  for(const id of ["server","age","cat","tier","budget"]){const v=store(id);if(v!==null&&v!==undefined)$(id).value=v}
   const p=store("premium");if(p!==null&&p!==undefined)$("premium").checked=p==="1";
   const au=store("auto");if(au==="1"){$("auto").checked=true;setTimeout(()=>$("auto").onchange(),500)}
   const u=store("upg");if(u!==null&&u!==undefined)$("upg").checked=u==="1";

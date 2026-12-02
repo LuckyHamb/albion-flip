@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Albion Flip</title>
+<title>Albion Flip Caerleon</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://render.albiononline.com; connect-src 'self' https://europe.albion-online-data.com https://west.albion-online-data.com https://east.albion-online-data.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b0c0e">
@@ -32,7 +32,7 @@ header{display:flex;align-items:center;gap:12px}
 h1{font:650 1.15rem/1.2 var(--body);margin:0;letter-spacing:-.01em}
 .sub{color:var(--muted);margin:0;font-size:.85rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
-.route{display:grid;grid-template-columns:1fr 40px 1fr;gap:8px;align-items:end}
+.fixed{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:1rem;color:var(--muted)}.fixed b{color:var(--fg)}
 label{display:flex;flex-direction:column;gap:5px;font-size:.72rem;font-weight:500;color:var(--muted);min-width:0}
 select,input{font:500 .95rem var(--body);color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0;appearance:none;-webkit-appearance:none}
 select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:26px}
@@ -61,22 +61,10 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .profit small{display:block;font:500 .72rem var(--body);color:var(--muted)}
 .empty{color:var(--muted);text-align:center;padding:28px 12px}
 .note{color:var(--muted);font-size:.75rem;margin:0}
-.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px}
-.tabs button{flex:1;font:600 .9rem var(--body);color:var(--muted);background:none;border:0;border-radius:7px;padding:8px;cursor:pointer}
-.tabs button[aria-selected="true"]{background:var(--raise);color:var(--fg)}
 .view{display:flex;flex-direction:column;gap:14px}
 [hidden]{display:none!important}
 .chip{font:500 .85rem var(--body);color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer}
 .chip[aria-pressed="true"],.chip.on{border-color:var(--accent);color:var(--accent)}
-.mapbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 12px 32px -18px rgba(0,0,0,.6)}
-.mapbox canvas{display:block;width:100%;height:auto;aspect-ratio:1;touch-action:manipulation;cursor:crosshair}
-.pickrow{display:flex;flex-wrap:wrap;gap:6px}
-.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:.78rem;color:var(--muted);padding:0 2px}
-.legend span{display:inline-flex;align-items:center;gap:6px}
-.legend i{width:11px;height:11px;border-radius:50%;border:2.5px solid var(--c);display:inline-block}
-.legend b{font:700 .7rem var(--mono);color:#0b0c0e;background:var(--c);border-radius:999px;padding:1px 6px}
-.legend .sep{width:1px;height:14px;background:var(--line)}
-.ichip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 6px}.ichip img{width:28px;height:28px}
 @media (max-width:480px){.row{grid-template-columns:36px 1fr}.row img{width:36px;height:36px}.profit{grid-column:2;text-align:left}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -85,25 +73,16 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
 <div class="wrap">
   <header>
     <div class="logo" aria-hidden="true">⇄</div>
-    <div><h1>Albion Flip</h1><p class="sub">Flips entre HDV et carte de récolte</p></div>
+    <div><h1>Albion Flip</h1><p class="sub">Caerleon → Marché noir</p></div>
   </header>
-  <nav class="tabs" role="tablist">
-    <button type="button" role="tab" id="t-flip" aria-selected="true">Flip</button>
-    <button type="button" role="tab" id="t-carte" aria-selected="false">Carte</button>
-  </nav>
-  <div id="v-flip" class="view">
 
   <section class="panel" aria-label="Réglages">
-    <div class="route">
-      <label>J'achète à <select id="from"></select></label>
-      <button class="swap" id="swap" type="button" aria-label="Inverser les villes">⇄</button>
-      <label>Je revends à <select id="to"></select></label>
-    </div>
+    <div class="fixed"><span>Achat à <b>Caerleon</b></span><span aria-hidden="true">→</span><span>Vente au <b>Marché noir</b></span></div>
+    <select id="from" hidden></select><select id="to" hidden></select><button id="swap" type="button" hidden></button>
     <div class="grid">
       <label>Serveur
         <select id="server"><option value="europe">Europe</option><option value="west">Amériques</option><option value="east">Asie</option></select></label>
-      <label>Vente
-        <select id="mode"><option value="order">Ordre de vente</option><option value="instant">Vente immédiate</option></select></label>
+      <select id="mode" hidden><option value="instant">Vente immédiate</option></select>
       <label>Budget max / objet
         <input id="budget" type="number" inputmode="numeric" min="0" step="1000" placeholder="Illimité"></label>
       <label>Prix vieux de max
@@ -124,53 +103,12 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
   </section>
 
   <section class="list" id="list" aria-label="Résultats">
-    <div class="empty">Choisis tes villes puis appuie sur « Trouver les flips ».</div>
+    <div class="empty">Appuie sur « Trouver les flips » : l'app compare Caerleon et le marché noir.</div>
   </section>
 
   <p class="note">Prix : Albion Online Data Project (relevés par les joueurs). Vérifie toujours le prix en jeu avant d'acheter. Taxe de vente 4 % (premium) ou 8 %, plus 2,5 % de frais pour un ordre de vente.</p>
-  </div>
-
-  <div id="v-carte" class="view" hidden>
-    <section class="panel" aria-label="Zone">
-      <div class="grid">
-        <label>Zone <select id="m-zone"></select></label>
-        <label>Nouvelle zone <input id="m-newzone" type="text" maxlength="40" placeholder="ex. Fenmarch"></label>
-      </div>
-      <div class="opts">
-        <button class="chip" id="m-add" type="button">Créer la zone</button>
-        <label class="chip">Image de la carte <input id="m-bg" type="file" accept="image/*" hidden></label>
-        <button class="chip" id="m-here" type="button" aria-pressed="false">📍 Je suis ici</button>
-        <button class="chip" id="m-danger" type="button" aria-pressed="false">⚠ Joueurs vus ici</button>
-        <button class="chip" id="m-del" type="button">Supprimer la zone</button>
-      </div>
-      <div class="grid">
-        <label>Ressource à afficher <select id="m-type"><option value="all">Toutes</option></select></label>
-        <label>Tier minimum <select id="m-tmin"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
-      </div>
-    </section>
-    <div class="legend" aria-label="Légende">
-      <span><i style="--c:#c9893a"></i>Bois</span><span><i style="--c:#a7b0ba"></i>Pierre</span><span><i style="--c:#4f9be8"></i>Minerai</span><span><i style="--c:#5fc46e"></i>Fibre</span><span><i style="--c:#e0707a"></i>Peau</span>
-      <span class="sep"></span>
-      <span><b style="--c:#8d939b">.0</b><b style="--c:#3fbf63">.1</b><b style="--c:#3d8ef0">.2</b><b style="--c:#a55ef0">.3</b><b style="--c:#e8b53a">.4</b></span>
-    </div>
-    <div class="mapbox"><canvas id="m-canvas" width="900" height="900" aria-label="Carte de la zone : touche pour ajouter une ressource"></canvas></div>
-    <div class="panel" id="m-pick" hidden>
-      <div class="pickrow" id="m-types"></div>
-      <div class="pickrow" id="m-tiers"></div>
-      <div class="pickrow" id="m-ench"></div>
-      <div class="opts"><button class="go" id="m-save" type="button">Ajouter</button><button class="chip" id="m-cancel" type="button">Annuler</button></div>
-    </div>
-    <div class="panel" id="m-act" hidden>
-      <div id="m-acttxt" class="name"></div>
-      <div class="opts"><button class="chip" id="m-done" type="button">Récolté</button><button class="chip" id="m-gone" type="button">Plus là (supprimer)</button><button class="chip" id="m-close" type="button">Fermer</button></div>
-    </div>
-    <button class="go" id="m-route" type="button">Calculer le chemin le plus court</button>
-    <div class="status" id="m-status" role="status">Touche la carte là où tu vois une ressource.</div>
-    <p class="note">Les points restent sur ton appareil. Astuce : fais une capture de la carte de la zone en jeu (touche M) et ajoute-la comme image de fond. Une ressource récoltée est grisée 30 min, le temps qu'elle réapparaisse. Une zone de danger dure 15 min : le chemin évite les ressources qui sont dedans et les trajets qui la traversent.</p>
-  </div>
 </div>
 
 <script src="app.js"></script>
-<script src="map.js"></script>
 </body>
 </html>
