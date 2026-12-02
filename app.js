@@ -56,6 +56,7 @@ async function run(quick){
   const from=$("from").value,to=$("to").value;
   if(from===to){status("Choisis deux villes différentes.");return}
   ["from","to","server","mode","age","cat","tier","budget"].forEach(id=>store(id,$(id).value));store("premium",$("premium").checked?"1":"0");store("upg",$("upg").checked?"1":"0");
+  {const c=cfgGet(),j=JSON.stringify(c);if(TEAM&&j!==store("cfg_sent")){store("cfg_sent",j);teamSend({t:"cfg",v:c})}}
   $("go").disabled=true;$("prog").style.width="0";if(!LAST.length)skeleton();
   try{
     const D=await loadItems();
@@ -82,6 +83,7 @@ async function run(quick){
     if(!failed&&!quick)CACHE={key:ck,at:Date.now(),rows};
     if(!quick)LAST_FULL=Date.now();
     const list=compute(rows,byId,from,to);hotSave(host,list,quick);
+    NEWEST=Math.min(...rows.filter(r=>r.city===from&&r.sell_price_min).map(r=>ageMin(r.sell_price_min_date)));
     LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);render();
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
@@ -154,9 +156,15 @@ function applyEv(ev){
   if(ev.t==="pin"&&!p.some(x=>x.k===ev.k))p.push({k:ev.k,at:ev.at,r:ev.r});
   if(ev.t==="unpin"||ev.t==="done")p=p.filter(x=>x.k!==ev.k);
   if(ev.t==="done")d[ev.k]=ev.d;
+  if(ev.t==="cfg"&&ev.v){cfgSet(ev.v);store("cfg_sent",JSON.stringify(cfgGet()));CACHE={}}
   for(const k in d)if(now-d[k].at>10800000)delete d[k];
   store("pins",JSON.stringify(p));store("done",JSON.stringify(d));
 }
+// Réglages partagés en équipe : mêmes réglages = mêmes résultats sur le PC et l'iPhone.
+const CFG=["server","age","cat","tier","budget"];
+function cfgGet(){const c={};for(const id of CFG)c[id]=$(id).value;c.premium=$("premium").checked;c.upg=$("upg").checked;return c}
+function cfgSet(c){for(const id of CFG)if(typeof c[id]==="string"&&[...($(id).options||[{value:c[id]}])].some(o=>o.value===c[id])){$(id).value=c[id];store(id,c[id])}
+  for(const id of ["premium","upg"])if(typeof c[id]==="boolean"){$(id).checked=c[id];store(id,c[id]?"1":"0")}}
 function act(ev){applyEv(ev);teamSend(ev);render(true)}
 function markDone(r){const now=Date.now();act({t:"done",k:pinKey(r),d:{at:now,t:r.old?now:priceT(r)}})}
 function togglePin(r){const k=pinKey(r);
@@ -167,13 +175,13 @@ function togglePin(r){const k=pinKey(r);
 const NTFY="https://ntfy.sh/";let TEAM=store("team")||"",ES=null;
 function teamTopic(){return "albionflip-"+TEAM}
 function teamSend(ev){if(TEAM)fetch(NTFY+teamTopic(),{method:"POST",body:JSON.stringify(ev)}).catch(()=>{})}
-function teamMsg(txt){try{applyEv(JSON.parse(txt))}catch(e){}}
+function teamMsg(txt){try{const ev=JSON.parse(txt);applyEv(ev);return ev}catch(e){}}
 async function teamSync(){if(!TEAM)return;
   try{const r=await fetch(NTFY+teamTopic()+"/json?poll=1&since=12h");
     for(const l of (await r.text()).split("\n"))if(l.trim()){const m=JSON.parse(l);if(m.event==="message")teamMsg(m.message)}
     refresh()}catch(e){}
   if(ES)ES.close();ES=new EventSource(NTFY+teamTopic()+"/sse");
-  ES.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==="message"){teamMsg(m.message);refresh()}}catch(x){}};
+  ES.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==="message"){const ev=teamMsg(m.message);refresh();if(ev&&ev.t==="cfg"&&!$("go").disabled)run(false);if(ev&&ev.t==="reload"&&Date.now()-ev.at<60000)location.reload()}}catch(x){}};
   teamUI()}
 function refresh(){if(LAST.length||pinsLoad().length)render(true)}
 function teamUI(){$("team").textContent=TEAM?"Équipe connectée · inviter":"Jouer en équipe";$("team").classList.toggle("on",!!TEAM)}
@@ -184,9 +192,11 @@ $("team").onclick=async()=>{
 {const q=new URLSearchParams(location.search).get("equipe");
   if(q&&/^[a-z0-9]{6,40}$/.test(q)){TEAM=q;store("team",q);history.replaceState(null,"",location.pathname)}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TEAM)teamSync()});
+// Actualiser : recharge l'app (dernière version) ici et, en équipe, chez les autres.
+$("reload").onclick=()=>{teamSend({t:"reload",at:Date.now()});setTimeout(()=>location.reload(),400)};
 // « Bonnes affaires » : l'app apprend les prix habituels à chaque scan (gardés dans le navigateur).
 // Elle signale quand le marché noir paie bien plus que d'habitude et que le prix habituel à Caerleon laisse du profit.
-let TAB="flip",OPP=[];
+let TAB="flip",OPP=[],NEWEST=Infinity;
 function learnLoad(){try{return JSON.parse(store("learn")||"{}")}catch(e){return {}}}
 // Mémoire compacte par objet|qualité : [prix habituel marché noir, date (min), nb relevés, prix habituel Caerleon, date, nb].
 function learn(rows,from,to){const L=learnLoad();
@@ -221,7 +231,13 @@ function show(all,keepStatus){
   const better=top&&pinned.length&&top.profit>maxPin;
   if(!keepStatus&&TAB==="flip"){if(top&&(better||isNew(top))&&!document.hasFocus())document.title="★ Meilleur flip ! – Albion Flip";PREV=new Set(rest.map(pinKey))}
   $("stats").hidden=!list.length;
-  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent=TAB==="opp"?"Aucune bonne affaire repérée pour l'instant. L'app apprend les prix habituels à chaque scan : plus tu l'utilises, plus elle en trouve.":"Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);if(!keepStatus)status("0 résultat.");return}
+  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent=TAB==="opp"?"Aucune bonne affaire repérée pour l'instant. L'app apprend les prix habituels à chaque scan : plus tu l'utilises, plus elle en trouve.":"Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);
+    // Prix de Caerleon trop vieux pour le réglage : le dire et proposer un réglage qui marche.
+    const age=$("age"),opt=[...age.options].find(o=>+o.value>=NEWEST);
+    if(TAB==="flip"&&NEWEST>+age.value&&NEWEST<Infinity){d.textContent=`Personne n'a relevé les prix de Caerleon depuis ${ago(NEWEST)}. Ouvre le marché de Caerleon en jeu avec Albion Data Client, ou regarde avec des prix plus vieux.`;
+      if(opt){const b=document.createElement("button");b.type="button";b.className="pinb";b.style.marginTop="10px";b.textContent=`Voir avec les prix de moins de ${opt.textContent}`;
+        b.onclick=()=>{age.value=opt.value;run(false)};d.append(document.createElement("br"),b)}}
+    if(!keepStatus)status("0 résultat.");return}
   $("s-n").textContent=list.length;$("s-best").textContent="+"+fmt(list[0].profit);
   $("s-top").textContent="+"+fmt(list.slice(0,10).reduce((s,r)=>s+r.profit,0));
   if(!keepStatus)status(`Classés du plus gros profit au plus petit · mis à jour à ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`);
