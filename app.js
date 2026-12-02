@@ -68,7 +68,7 @@ async function run(quick){
     if($("upg").checked)for(const t of [4,5,6,7,8])for(const m of MATS)ids.push(`T${t}_${m}`);
     const chunks=[];for(let i=0;i<ids.length;i+=250)chunks.push(ids.slice(i,i+250));
     const ck=[host,from,to,cat,tier,$("upg").checked].join("|");
-    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){show(compute(CACHE.rows,byId,from,to));$("prog").style.width="100%";$("go").disabled=false;return}
+    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);OPP=opps(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
     const rows=[];let done=0,next=0,failed=0;
     status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
@@ -82,7 +82,7 @@ async function run(quick){
     if(!failed&&!quick)CACHE={key:ck,at:Date.now(),rows};
     if(!quick)LAST_FULL=Date.now();
     const list=compute(rows,byId,from,to);hotSave(host,list,quick);
-    show(list);
+    LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);render();
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
   $("go").disabled=false;
@@ -157,7 +157,7 @@ function applyEv(ev){
   for(const k in d)if(now-d[k].at>10800000)delete d[k];
   store("pins",JSON.stringify(p));store("done",JSON.stringify(d));
 }
-function act(ev){applyEv(ev);teamSend(ev);show(LAST,true)}
+function act(ev){applyEv(ev);teamSend(ev);render(true)}
 function markDone(r){const now=Date.now();act({t:"done",k:pinKey(r),d:{at:now,t:r.old?now:priceT(r)}})}
 function togglePin(r){const k=pinKey(r);
   if(pinsLoad().some(x=>x.k===k))act({t:"unpin",k});else{const {pinned,old,...s}=r;act({t:"pin",k,at:Date.now(),r:s})}}
@@ -175,7 +175,7 @@ async function teamSync(){if(!TEAM)return;
   if(ES)ES.close();ES=new EventSource(NTFY+teamTopic()+"/sse");
   ES.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==="message"){teamMsg(m.message);refresh()}}catch(x){}};
   teamUI()}
-function refresh(){if(LAST.length||pinsLoad().length)show(LAST,true)}
+function refresh(){if(LAST.length||pinsLoad().length)render(true)}
 function teamUI(){$("team").textContent=TEAM?"Équipe connectée · inviter":"Jouer en équipe";$("team").classList.toggle("on",!!TEAM)}
 $("team").onclick=async()=>{
   if(!TEAM){const a=new Uint8Array(9);crypto.getRandomValues(a);TEAM=[...a].map(x=>x.toString(36).padStart(2,"0")).join("");store("team",TEAM);teamSync()}
@@ -184,8 +184,30 @@ $("team").onclick=async()=>{
 {const q=new URLSearchParams(location.search).get("equipe");
   if(q&&/^[a-z0-9]{6,40}$/.test(q)){TEAM=q;store("team",q);history.replaceState(null,"",location.pathname)}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TEAM)teamSync()});
+// « Bonnes affaires » : l'app apprend les prix habituels à chaque scan (gardés dans le navigateur).
+// Elle signale quand le marché noir paie bien plus que d'habitude et que le prix habituel à Caerleon laisse du profit.
+let TAB="flip",OPP=[];
+function learnLoad(){try{return JSON.parse(store("learn")||"{}")}catch(e){return {}}}
+// Mémoire compacte par objet|qualité : [prix habituel marché noir, date (min), nb relevés, prix habituel Caerleon, date, nb].
+function learn(rows,from,to){const L=learnLoad();
+  const up=(e,v,d,i)=>{const m=Math.round(Date.parse(d+"Z")/60000);if(e[i+1]===m)return;e[i]=e[i]?Math.round(e[i]*.8+v*.2):v;e[i+1]=m;e[i+2]=(e[i+2]||0)+1};
+  for(const r of rows){if(/_(RUNE|SOUL|RELIC)$/.test(r.item_id))continue;const k=r.item_id+"|"+r.quality;
+    if(r.city===to&&r.buy_price_max&&ageMin(r.buy_price_max_date)<1440)up(L[k]||(L[k]=[0,0,0,0,0,0]),r.buy_price_max,r.buy_price_max_date,0);
+    else if(r.city===from&&r.sell_price_min&&ageMin(r.sell_price_min_date)<1440)up(L[k]||(L[k]=[0,0,0,0,0,0]),r.sell_price_min,r.sell_price_min_date,3)}
+  store("learn",JSON.stringify(L))}
+function opps(rows,byId,from,to){
+  const L=learnLoad(),tax=$("premium").checked?.04:.08,maxAge=+$("age").value,budget=+$("budget").value||Infinity,out=[];
+  for(const r of rows){if(r.city!==to||!r.buy_price_max||ageMin(r.buy_price_max_date)>maxAge)continue;
+    const it=byId.get(r.item_id),e=L[r.item_id+"|"+r.quality];if(!it||!Array.isArray(e)||!e[0]||!e[3]||e[2]<2||e[5]<2)continue;
+    const ratio=r.buy_price_max/e[0];if(ratio<1.25)continue; // offre au moins 25 % au-dessus de l'habitude
+    const buy=e[3],profit=r.buy_price_max*(1-tax)-buy;if(buy>budget||profit<=0)continue;
+    const pct=profit/buy*100;if(pct>300)continue;
+    out.push({it,q:r.quality,buy,sell:r.buy_price_max,profit,pct,ab:(Date.now()/60000-e[4]),sb:ageMin(r.buy_price_max_date),mode:"instant",city:from,opp:{ratio,usual:e[0]}})}
+  return out.sort((x,y)=>y.profit-x.profit)}
+function render(keep){$("opp-n").textContent=OPP.length?OPP.length:"";show(TAB==="opp"?OPP:LAST,keep)}
+for(const t of ["flip","opp"])$("tab-"+t).onclick=()=>{TAB=t;$("tab-flip").classList.toggle("on",t==="flip");$("tab-opp").classList.toggle("on",t==="opp");render(true)};
 function show(all,keepStatus){
-  LAST=all;const box=$("list");box.textContent="";
+  const box=$("list");box.textContent="";
   const pins=pinsLoad(),pk=new Set(pins.map(p=>p.k)),fresh=new Map();for(const r of all){const k=pinKey(r);if(!fresh.has(k))fresh.set(k,r)}
   const pinned=pins.map(p=>fresh.has(p.k)?{...fresh.get(p.k),pinned:true}:{...p.r,pinned:true,old:true,ab:p.r.ab+(Date.now()-p.at)/60000,sb:p.r.sb+(Date.now()-p.at)/60000});
   // Un seul flip par objet vendu (le plus rentable).
@@ -195,11 +217,11 @@ function show(all,keepStatus){
   const list=[...pinned,...rest];
   // Mise en avant : flips nouveaux depuis le scan précédent, et meilleur flip s'il bat tes flips gardés.
   const maxPin=Math.max(0,...pinned.map(r=>r.profit)),top=rest[0];
-  const isNew=r=>PREV&&!PREV.has(pinKey(r));
+  const isNew=r=>TAB==="flip"&&PREV&&!PREV.has(pinKey(r));
   const better=top&&pinned.length&&top.profit>maxPin;
-  if(!keepStatus){if(top&&(better||isNew(top))&&!document.hasFocus())document.title="★ Meilleur flip ! – Albion Flip";PREV=new Set(rest.map(pinKey))}
+  if(!keepStatus&&TAB==="flip"){if(top&&(better||isNew(top))&&!document.hasFocus())document.title="★ Meilleur flip ! – Albion Flip";PREV=new Set(rest.map(pinKey))}
   $("stats").hidden=!list.length;
-  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent="Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);status("0 résultat.");return}
+  if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent=TAB==="opp"?"Aucune bonne affaire repérée pour l'instant. L'app apprend les prix habituels à chaque scan : plus tu l'utilises, plus elle en trouve.":"Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);if(!keepStatus)status("0 résultat.");return}
   $("s-n").textContent=list.length;$("s-best").textContent="+"+fmt(list[0].profit);
   $("s-top").textContent="+"+fmt(list.slice(0,10).reduce((s,r)=>s+r.profit,0));
   if(!keepStatus)status(`Classés du plus gros profit au plus petit · mis à jour à ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`);
@@ -227,6 +249,7 @@ function show(all,keepStatus){
     f.append(r.city&&$("from").value==="all"?`${r.city} `:"",b1,ar2,b2,ag);
     mid.append(n,f);
     if(r.up){const u=document.createElement("div");u.className="upg";u.textContent="Amélioration : "+r.up;mid.appendChild(u)}
+    if(r.opp){const u=document.createElement("div");u.className="upg opp";u.textContent=`Le marché noir paie ${r.opp.ratio.toFixed(1).replace(".",",")} fois son prix habituel (${fmt(r.opp.usual)}). Achat = prix habituel à Caerleon : vérifie-le en jeu.`;mid.appendChild(u)}
     const p=document.createElement("div");p.className="profit";
     const g=document.createElement("span");g.className="gain";g.textContent="+"+fmt(r.profit);
     const s=document.createElement("small");s.textContent=r.old?"plus vu rentable · ancien prix":r.pct.toFixed(0)+" % de marge";
