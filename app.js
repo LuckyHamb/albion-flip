@@ -153,7 +153,8 @@ function pinsLoad(){try{return JSON.parse(store("pins")||"[]")}catch(e){return [
 // Chaque action (garder, retirer, fait) est un événement : appliqué ici, puis envoyé à l'équipe.
 function applyEv(ev){
   let p=pinsLoad();const d=doneLoad(),now=Date.now();
-  if(ev.t==="pin"&&!p.some(x=>x.k===ev.k))p.push({k:ev.k,at:ev.at,r:ev.r});
+  if(ev.t==="pin"&&!p.some(x=>x.k===ev.k))p.push({k:ev.k,at:ev.at,r:ev.r,by:ev.by});
+  if(ev.t==="done"&&ev.info){const L=logLoad();if(!L.some(x=>x.at===ev.d.at&&x.k===ev.k)){L.push({k:ev.k,at:ev.d.at,by:ev.by||"?",n:ev.info.n,p:ev.info.p});store("log",JSON.stringify(L.slice(-50)))}}
   if(ev.t==="unpin"||ev.t==="done")p=p.filter(x=>x.k!==ev.k);
   if(ev.t==="done")d[ev.k]=ev.d;
   if(ev.t==="cfg"&&ev.v){cfgSet(ev.v);store("cfg_sent",JSON.stringify(cfgGet()));CACHE={}}
@@ -165,8 +166,18 @@ const CFG=["server","age","cat","tier","budget"];
 function cfgGet(){const c={};for(const id of CFG)c[id]=$(id).value;c.premium=$("premium").checked;c.upg=$("upg").checked;return c}
 function cfgSet(c){for(const id of CFG)if(typeof c[id]==="string"&&[...($(id).options||[{value:c[id]}])].some(o=>o.value===c[id])){$(id).value=c[id];store(id,c[id])}
   for(const id of ["premium","upg"])if(typeof c[id]==="boolean"){$(id).checked=c[id];store(id,c[id]?"1":"0")}}
-function act(ev){applyEv(ev);teamSend(ev);render(true)}
-function markDone(r){const now=Date.now();act({t:"done",k:pinKey(r),d:{at:now,t:r.old?now:priceT(r)}})}
+function act(ev){if(TEAM)ev.by=me();applyEv(ev);teamSend(ev);render(true)}
+function markDone(r){const now=Date.now();act({t:"done",k:pinKey(r),d:{at:now,t:r.old?now:priceT(r)},info:{n:`${r.it[1]} T${r.it[3]}.${r.it[4]} ${QUAL[r.q]}`,p:Math.round(r.profit)}})}
+// Prénom affiché à l'équipe (demandé une fois).
+function me(){let n=store("name");if(!n&&TEAM){n=(prompt("Ton prénom (visible par ton équipe) ?")||"").trim().slice(0,20)||"Moi";store("name",n)}return n||"Moi"}
+function logLoad(){try{return JSON.parse(store("log")||"[]")}catch(e){return []}}
+// Activité de l'équipe : flips terminés (« Fait ») et profit du jour par joueur.
+function feed(){const L=logLoad(),box=$("feed-list");$("feed").hidden=!TEAM||!L.length;if($("feed").hidden)return;box.textContent="";
+  const day=new Date();day.setHours(0,0,0,0);const tot={};for(const x of L)if(x.at>=day)tot[x.by]=(tot[x.by]||0)+x.p;
+  $("feed-tot").textContent=Object.entries(tot).map(([b,v])=>`${b} +${fmt(v)}`).join(" · ")||"rien aujourd'hui";
+  for(const x of L.slice(-8).reverse()){const li=document.createElement("li");const b=document.createElement("b");b.textContent=x.by;
+    const g=document.createElement("span");g.className="good";g.textContent=" +"+fmt(x.p);
+    li.append(b,` a fini ${x.n}`,g,` · il y a ${ago((Date.now()-x.at)/60000)}`);box.appendChild(li)}}
 function togglePin(r){const k=pinKey(r);
   if(pinsLoad().some(x=>x.k===k))act({t:"unpin",k});else{const {pinned,old,...s}=r;act({t:"pin",k,at:Date.now(),r:s})}}
 
@@ -191,7 +202,8 @@ $("team").onclick=async()=>{
   try{await navigator.clipboard.writeText(link);status("Lien copié ! Envoie-le à ton pote : "+link)}catch(e){status("Envoie ce lien à ton pote : "+link)}};
 {const q=new URLSearchParams(location.search).get("equipe");
   if(q&&/^[a-z0-9]{6,40}$/.test(q)){TEAM=q;store("team",q);history.replaceState(null,"",location.pathname)}}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TEAM)teamSync()});
+// Retour sur l'app (ex. après le jeu sur iPhone) : resynchro équipe + scan rapide tout de suite.
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return;if(TEAM)teamSync();if($("auto").checked&&!$("go").disabled)run(Date.now()-LAST_FULL<FULL_EVERY)});
 // Actualiser : recharge l'app (dernière version) ici et, en équipe, chez les autres.
 $("reload").onclick=()=>{teamSend({t:"reload",at:Date.now()});setTimeout(()=>location.reload(),400)};
 // « Bonnes affaires » : l'app apprend les prix habituels à chaque scan (gardés dans le navigateur).
@@ -214,12 +226,12 @@ function opps(rows,byId,from,to){
     const pct=profit/buy*100;if(pct>300)continue;
     out.push({it,q:r.quality,buy,sell:r.buy_price_max,profit,pct,ab:(Date.now()/60000-e[4]),sb:ageMin(r.buy_price_max_date),mode:"instant",city:from,opp:{ratio,usual:e[0]}})}
   return out.sort((x,y)=>y.profit-x.profit)}
-function render(keep){$("opp-n").textContent=OPP.length?OPP.length:"";show(TAB==="opp"?OPP:LAST,keep)}
+function render(keep){feed();$("opp-n").textContent=OPP.length?OPP.length:"";show(TAB==="opp"?OPP:LAST,keep)}
 for(const t of ["flip","opp"])$("tab-"+t).onclick=()=>{TAB=t;$("tab-flip").classList.toggle("on",t==="flip");$("tab-opp").classList.toggle("on",t==="opp");render(true)};
 function show(all,keepStatus){
   const box=$("list");box.textContent="";
   const pins=pinsLoad(),pk=new Set(pins.map(p=>p.k)),fresh=new Map();for(const r of all){const k=pinKey(r);if(!fresh.has(k))fresh.set(k,r)}
-  const pinned=pins.map(p=>fresh.has(p.k)?{...fresh.get(p.k),pinned:true}:{...p.r,pinned:true,old:true,ab:p.r.ab+(Date.now()-p.at)/60000,sb:p.r.sb+(Date.now()-p.at)/60000});
+  const pinned=pins.map(p=>fresh.has(p.k)?{...fresh.get(p.k),pinned:true,by:p.by}:{...p.r,pinned:true,by:p.by,old:true,ab:p.r.ab+(Date.now()-p.at)/60000,sb:p.r.sb+(Date.now()-p.at)/60000});
   // Un seul flip par objet vendu (le plus rentable).
   const seen=new Set(pinned.map(r=>r.it[0])),dn=doneLoad(),now=Date.now();
   const hidden=r=>{const d=dn[pinKey(r)];return d&&now-d.at<10800000&&priceT(r)<=d.t+120000};
@@ -268,7 +280,7 @@ function show(all,keepStatus){
     if(r.opp){const u=document.createElement("div");u.className="upg opp";u.textContent=`Le marché noir paie ${r.opp.ratio.toFixed(1).replace(".",",")} fois son prix habituel (${fmt(r.opp.usual)}). Achat = prix habituel à Caerleon : vérifie-le en jeu.`;mid.appendChild(u)}
     const p=document.createElement("div");p.className="profit";
     const g=document.createElement("span");g.className="gain";g.textContent="+"+fmt(r.profit);
-    const s=document.createElement("small");s.textContent=r.old?"plus vu rentable · ancien prix":r.pct.toFixed(0)+" % de marge";
+    const s=document.createElement("small");s.textContent=(r.old?"plus vu rentable · ancien prix":r.pct.toFixed(0)+" % de marge")+(r.pinned&&r.by&&TEAM?` · gardé par ${r.by}`:"");
     const pb=document.createElement("button");pb.type="button";pb.className="pinb";pb.textContent=r.pinned?"Retirer":"Garder";
     pb.title=r.pinned?"Ne plus garder ce flip en haut":"Garder ce flip en haut de la liste, même après un nouveau scan";pb.onclick=()=>togglePin(r);
     const db=document.createElement("button");db.type="button";db.className="pinb done";db.textContent="Fait ✓";

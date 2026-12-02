@@ -104,6 +104,8 @@ h1{font:700 1.6rem/1.1 var(--display);letter-spacing:-.02em}
 .tabs{display:flex;gap:8px}.tab{flex:1;font:600 .9rem var(--body);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}
 .tab.on{color:var(--fg);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .cnt:not(:empty){margin-left:6px;font:700 .72rem var(--mono);color:#1a1305;background:var(--accent);border-radius:999px;padding:1px 7px}
+.feed{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.feed h3{margin:0 0 6px;font:700 .9rem var(--body)}.feed h3 small{font-weight:500;color:var(--muted);margin-left:6px}
+.feed ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:.82rem;color:var(--muted)}.feed b{color:var(--fg)}.feed .good{color:var(--good);font-family:var(--mono)}
 .upg.opp{border-left-color:var(--good);color:var(--fg)}
 .team{font:inherit;font-size:.85rem;font-weight:600}.team.on{color:var(--good);border-color:var(--good)}.row.pinned .pinb{color:var(--accent)}
 .trade .arrow{color:var(--accent);font:700 1.1rem var(--mono)}
@@ -172,6 +174,8 @@ h1{font:700 1.6rem/1.1 var(--display);letter-spacing:-.02em}
     <div class="stat"><span>Meilleur profit</span><b id="s-best" class="good">0</b></div>
     <div class="stat"><span>Top 10 cumulé</span><b id="s-top" class="good">0</b></div>
   </section>
+
+  <section class="feed" id="feed" hidden aria-label="Activité de l'équipe"><h3>Activité de l'équipe <small>Aujourd'hui : <span id="feed-tot"></span></small></h3><ol id="feed-list"></ol></section>
 
   <section class="list" id="list" aria-label="Résultats">
     <div class="empty">Appuie sur « Trouver les flips » : l'app compare Caerleon et le marché noir.</div>
