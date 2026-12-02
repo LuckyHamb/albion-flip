@@ -35,8 +35,9 @@ function ago(m){return m<60?Math.round(m)+" min":Math.round(m/60)+" h"}
 async function loadItems(){
   if(DATA)return DATA;
   const r=await fetch("items.json");DATA=await r.json();
-  const cat=$("cat");DATA.cats.forEach(([k,l],i)=>{const o=document.createElement("option");o.value=i;o.textContent=l;cat.appendChild(o)});
-  const v=store("cat");if(v)cat.value=v;
+  // Seulement les catégories que le marché noir achète ; une ancienne catégorie enregistrée hors liste repasse à « Tout ».
+  const cat=$("cat");DATA.cats.forEach(([k,l],i)=>{if(!BM_CATS.has(i))return;const o=document.createElement("option");o.value=i;o.textContent=l;cat.appendChild(o)});
+  const v=store("cat");cat.value=v&&BM_CATS.has(+v)?v:"all";
   return DATA;
 }
 
