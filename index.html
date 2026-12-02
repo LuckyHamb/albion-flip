@@ -71,6 +71,7 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .mapbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .mapbox canvas{display:block;width:100%;height:auto;aspect-ratio:1;touch-action:manipulation;cursor:crosshair}
 .pickrow{display:flex;flex-wrap:wrap;gap:6px}
+.ichip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 6px}.ichip img{width:28px;height:28px}
 @media (max-width:480px){.row{grid-template-columns:36px 1fr}.row img{width:36px;height:36px}.profit{grid-column:2;text-align:left}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -134,6 +135,7 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
         <button class="chip" id="m-add" type="button">Créer la zone</button>
         <label class="chip">Image de la carte <input id="m-bg" type="file" accept="image/*" hidden></label>
         <button class="chip" id="m-here" type="button" aria-pressed="false">📍 Je suis ici</button>
+        <button class="chip" id="m-danger" type="button" aria-pressed="false">⚠ Joueurs vus ici</button>
         <button class="chip" id="m-del" type="button">Supprimer la zone</button>
       </div>
       <div class="grid">
@@ -154,7 +156,7 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
     </div>
     <button class="go" id="m-route" type="button">Calculer le chemin le plus court</button>
     <div class="status" id="m-status" role="status">Touche la carte là où tu vois une ressource.</div>
-    <p class="note">Les points restent sur ton appareil. Astuce : fais une capture de la carte de la zone en jeu (touche M) et ajoute-la comme image de fond. Une ressource récoltée est grisée pendant 30 min, le temps qu'elle réapparaisse.</p>
+    <p class="note">Les points restent sur ton appareil. Astuce : fais une capture de la carte de la zone en jeu (touche M) et ajoute-la comme image de fond. Une ressource récoltée est grisée 30 min, le temps qu'elle réapparaisse. Une zone de danger dure 15 min : le chemin évite les ressources qui sont dedans et les trajets qui la traversent.</p>
   </div>
 </div>
 

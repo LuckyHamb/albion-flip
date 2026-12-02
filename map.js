@@ -2,10 +2,19 @@
 (() => {
 const $ = id => document.getElementById(id);
 const TYPES = [
-  {k:"bois", n:"Bois", c:"#c08a3e"}, {k:"pierre", n:"Pierre", c:"#9aa3ad"},
-  {k:"minerai", n:"Minerai", c:"#5aa0e6"}, {k:"fibre", n:"Fibre", c:"#6cc070"}, {k:"peau", n:"Peau", c:"#d9707a"}];
-const RESPAWN = 30 * 60000;
-let S = {zones:{}, cur:null}, pick = {type:"bois", t:5, e:0}, pending = null, sel = null, route = null, hereMode = false;
+  {k:"bois", n:"Bois", c:"#c9893a", id:"WOOD"}, {k:"pierre", n:"Pierre", c:"#a7b0ba", id:"ROCK"},
+  {k:"minerai", n:"Minerai", c:"#4f9be8", id:"ORE"}, {k:"fibre", n:"Fibre", c:"#5fc46e", id:"FIBER"}, {k:"peau", n:"Peau", c:"#e0707a", id:"HIDE"}];
+// Couleurs d'enchantement comme en jeu : .0 gris, .1 vert, .2 bleu, .3 violet, .4 or
+const ENCH = ["#8d939b", "#3fbf63", "#3d8ef0", "#a55ef0", "#e8b53a"];
+const ICONS = {};
+function itemId(type, t, e){ const T = TYPES.find(x => x.k === type) || TYPES[0]; return e ? `T${t}_${T.id}_LEVEL${e}@${e}` : `T${t}_${T.id}`; }
+function iconUrl(id){ return `https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=80`; }
+function icon(id){
+  if(ICONS[id]) return ICONS[id];
+  const im = new Image(); im.onload = () => draw(); im.onerror = () => { im.bad = true; }; im.src = iconUrl(id); ICONS[id] = im; return im;
+}
+const RESPAWN = 30 * 60000, DANGER_MS = 15 * 60000, DANGER_R = 0.09;
+let S = {zones:{}, cur:null}, pick = {type:"bois", t:5, e:0}, pending = null, sel = null, route = null, hereMode = false, dangerMode = false;
 const bgCache = {};
 
 function load(){ try{ const v = JSON.parse(localStorage.getItem("af-map") || "null"); if(v && v.zones) S = v; }catch(e){} }
@@ -85,16 +94,18 @@ function ready(p){ return !p.h || Date.now() - p.h > RESPAWN; }
 function chips(box, items, cur, onPick){
   box.textContent = "";
   for(const it of items){
-    const b = document.createElement("button"); b.type = "button"; b.className = "chip" + (it.v === cur ? " on" : "");
-    b.textContent = it.n; if(it.c) b.style.borderLeft = `4px solid ${it.c}`;
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip" + (it.v === cur ? " on" : "") + (it.img ? " ichip" : "");
+    if(it.img){ const im = document.createElement("img"); im.src = it.img; im.alt = ""; im.width = 28; im.height = 28; b.appendChild(im); }
+    if(it.c){ b.style.boxShadow = `inset 0 0 0 2px ${it.c}`; }
+    b.append(it.n);
     b.onclick = () => { onPick(it.v); renderPick(); };
     box.appendChild(b);
   }
 }
 function renderPick(){
-  chips($("m-types"), TYPES.map(t => ({v:t.k, n:t.n, c:t.c})), pick.type, v => pick.type = v);
+  chips($("m-types"), TYPES.map(t => ({v:t.k, n:t.n, c:t.c, img: iconUrl(itemId(t.k, pick.t, pick.e))})), pick.type, v => pick.type = v);
   chips($("m-tiers"), [4,5,6,7,8].map(v => ({v, n:"T" + v})), pick.t, v => pick.t = v);
-  chips($("m-ench"), [0,1,2,3,4].map(v => ({v, n:"." + v})), pick.e, v => pick.e = v);
+  chips($("m-ench"), [0,1,2,3,4].map(v => ({v, n:`${pick.t}.${v}`, c: ENCH[v]})), pick.e, v => pick.e = v);
 }
 function hidePanels(){ $("m-pick").hidden = true; $("m-act").hidden = true; }
 $("m-cancel").onclick = () => { pending = null; hidePanels(); draw(); };
@@ -107,7 +118,10 @@ $("m-save").onclick = () => {
 $("m-done").onclick = () => { if(sel){ sel.h = Date.now(); save(); } sel = null; route = null; hidePanels(); draw(); status("Marquée récoltée : grisée 30 min."); };
 $("m-gone").onclick = () => { const z = zone(); if(z && sel){ z.pts = z.pts.filter(p => p !== sel); save(); } sel = null; route = null; hidePanels(); draw(); status("Ressource retirée de la mémoire."); };
 $("m-close").onclick = () => { sel = null; hidePanels(); draw(); };
-$("m-here").onclick = () => { hereMode = !hereMode; $("m-here").setAttribute("aria-pressed", String(hereMode)); status(hereMode ? "Touche la carte à l'endroit où tu es." : ""); };
+function dangers(){ const z = zone(); if(!z) return []; z.dz = (z.dz || []).filter(d => Date.now() - d.at < DANGER_MS); return z.dz; }
+function inDanger(p){ return dangers().some(d => Math.hypot(d.x - p.x, d.y - p.y) < DANGER_R); }
+$("m-danger").onclick = () => { dangerMode = !dangerMode; hereMode = false; $("m-here").setAttribute("aria-pressed", "false"); $("m-danger").setAttribute("aria-pressed", String(dangerMode)); status(dangerMode ? "Touche la carte là où tu as vu des joueurs. Touche une zone rouge pour l'enlever." : ""); };
+$("m-here").onclick = () => { dangerMode = false; $("m-danger").setAttribute("aria-pressed", "false"); hereMode = !hereMode; $("m-here").setAttribute("aria-pressed", String(hereMode)); status(hereMode ? "Touche la carte à l'endroit où tu es." : ""); };
 
 // ---------- canvas ----------
 const cv = $("m-canvas"), ctx = cv.getContext("2d");
@@ -129,25 +143,43 @@ function draw(){
     for(let i = 1; i < 10; i++){ const p = Math.round(W * i / 10) + .5; ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, W); ctx.moveTo(0, p); ctx.lineTo(W, p); ctx.stroke(); }
   }
   if(!z){ ctx.fillStyle = css("--muted"); ctx.font = `${Math.round(W/28)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.fillText("Crée une zone pour commencer", W/2, W/2); return; }
-  const r = Math.max(W / 55, 9 * Math.min(2, window.devicePixelRatio || 1));
+  const dpr = Math.min(2, window.devicePixelRatio || 1), r = Math.max(W / 34, 15 * dpr);
   if(route && route.length > 1){
-    ctx.strokeStyle = css("--accent"); ctx.lineWidth = r / 2.5; ctx.setLineDash([r, r / 1.5]); ctx.beginPath();
+    ctx.strokeStyle = css("--accent"); ctx.lineWidth = Math.max(2, r / 5); ctx.setLineDash([r / 1.6, r / 2.4]); ctx.lineCap = "round"; ctx.beginPath();
     route.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * W) : ctx.moveTo(p.x * W, p.y * W)); ctx.stroke(); ctx.setLineDash([]);
   }
+  for(const d of dangers()){
+    const left = 1 - (Date.now() - d.at) / DANGER_MS, R = DANGER_R * W;
+    ctx.beginPath(); ctx.arc(d.x * W, d.y * W, R, 0, Math.PI * 2);
+    ctx.fillStyle = css("--bad"); ctx.globalAlpha = .12 + .14 * left; ctx.fill(); ctx.globalAlpha = .9;
+    ctx.lineWidth = Math.max(2, r / 7); ctx.setLineDash([r / 2, r / 3]); ctx.strokeStyle = css("--bad"); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = css("--bad"); ctx.font = `700 ${Math.round(r * .9)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("⚠ " + Math.ceil(left * DANGER_MS / 60000) + " min", d.x * W, d.y * W - R + r * .8); ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
+  }
+  const order = new Map(); if(route) route.forEach((p, i) => { if(!p.me) order.set(p, i + (z.me ? 0 : 1)); });
   for(const p of z.pts){
     if(!visible(p)) continue;
-    const col = (TYPES.find(t => t.k === p.type) || TYPES[0]).c, on = ready(p);
+    const T = TYPES.find(t => t.k === p.type) || TYPES[0], on = ready(p), x = p.x * W, y = p.y * W;
     ctx.globalAlpha = on ? 1 : .35;
-    ctx.beginPath(); ctx.arc(p.x * W, p.y * W, r, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
-    ctx.lineWidth = p === sel ? r / 2.5 : r / 6; ctx.strokeStyle = p === sel ? css("--fg") : "#0b0c0e"; ctx.stroke();
-    ctx.fillStyle = css("--fg"); ctx.font = `600 ${Math.round(r * 1.05)}px "JetBrains Mono", ui-monospace, monospace`; ctx.textAlign = "center";
-    ctx.fillText(`${p.t}.${p.e}`, p.x * W, p.y * W - r * 1.35);
-    ctx.globalAlpha = 1;
-  }
-  if(route){
-    ctx.font = `700 ${Math.round(r * .95)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    route.forEach((p, i) => { if(p.me) return; ctx.fillStyle = "#0b0c0e"; ctx.fillText(String(i + (z.me ? 0 : 1)), p.x * W, p.y * W + 1); });
-    ctx.textBaseline = "alphabetic";
+    // pastille : fond, icône officielle, contour couleur du type
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = css("--panel"); ctx.fill();
+    const im = icon(itemId(p.type, p.t, p.e));
+    if(im.complete && im.naturalWidth && !im.bad){ ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * .92, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(im, x - r * 1.15, y - r * 1.15, r * 2.3, r * 2.3); ctx.restore(); }
+    else { ctx.beginPath(); ctx.arc(x, y, r * .55, 0, Math.PI * 2); ctx.fillStyle = T.c; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(2.5, r / 5); ctx.strokeStyle = T.c; ctx.stroke();
+    if(p === sel){ ctx.beginPath(); ctx.arc(x, y, r * 1.28, 0, Math.PI * 2); ctx.lineWidth = Math.max(2, r / 7); ctx.strokeStyle = css("--fg"); ctx.stroke(); }
+    // étiquette tier.enchant, couleur de l'enchantement
+    const label = `${p.t}.${p.e}`; ctx.font = `700 ${Math.round(r * .62)}px "JetBrains Mono", ui-monospace, monospace`;
+    const tw = ctx.measureText(label).width + r * .5, th = r * .78, lx = x - tw / 2, ly = y + r * .72;
+    ctx.fillStyle = ENCH[p.e] || ENCH[0]; roundRect(lx, ly, tw, th, th / 2); ctx.fill();
+    ctx.fillStyle = "#0b0c0e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, x, ly + th / 2 + 1);
+    // numéro d'ordre du chemin
+    if(order.has(p)){
+      const bx = x + r * .8, by = y - r * .8, br = r * .42;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = css("--accent"); ctx.fill();
+      ctx.fillStyle = "#0b0c0e"; ctx.font = `700 ${Math.round(br * 1.15)}px Inter, system-ui, sans-serif`; ctx.fillText(String(order.get(p)), bx, by + 1);
+    }
+    ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
   }
   if(z.me){
     const x = z.me.x * W, y = z.me.y * W;
@@ -159,8 +191,14 @@ function draw(){
 cv.addEventListener("click", ev => {
   const z = zone(); if(!z){ status("Crée d'abord une zone."); return; }
   const b = cv.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width, y = (ev.clientY - b.top) / b.height;
+  if(dangerMode){
+    const ds = dangers(), hit = ds.find(d => Math.hypot(d.x - x, d.y - y) < DANGER_R);
+    if(hit) z.dz = ds.filter(d => d !== hit); else z.dz = ds.concat({x, y, at: Date.now()});
+    dangerMode = false; $("m-danger").setAttribute("aria-pressed", "false"); route = null; save(); draw();
+    status(hit ? "Zone de danger retirée." : "Zone de danger posée pour 15 min : le chemin l'évitera."); return;
+  }
   if(hereMode){ z.me = {x, y}; hereMode = false; $("m-here").setAttribute("aria-pressed", "false"); route = null; save(); draw(); status("Position enregistrée. Calcule le chemin."); return; }
-  let best = null, bd = 0.035;
+  let best = null, bd = 0.05;
   for(const p of z.pts){ if(!visible(p)) continue; const d = Math.hypot(p.x - x, p.y - y); if(d < bd){ bd = d; best = p; } }
   hidePanels();
   if(best){
@@ -173,11 +211,20 @@ cv.addEventListener("click", ev => {
 });
 
 // ---------- chemin le plus court (plus proche voisin + amélioration 2-opt) ----------
-function dist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+function roundRect(x, y, w, h, rr){ ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + h, rr); ctx.arcTo(x + w, y + h, x, y + h, rr); ctx.arcTo(x, y + h, x, y, rr); ctx.arcTo(x, y, x + w, y, rr); ctx.closePath(); }
+function segDanger(a, b){ // pénalité si le trajet traverse une zone de danger
+  let pen = 0;
+  for(const d of dangers()){
+    const vx = b.x - a.x, vy = b.y - a.y, L = vx * vx + vy * vy || 1e-9, t = Math.max(0, Math.min(1, ((d.x - a.x) * vx + (d.y - a.y) * vy) / L));
+    if(Math.hypot(a.x + t * vx - d.x, a.y + t * vy - d.y) < DANGER_R) pen += 2;
+  }
+  return pen;
+}
+function dist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y) + segDanger(a, b); }
 function len(path){ let s = 0; for(let i = 1; i < path.length; i++) s += dist(path[i-1], path[i]); return s; }
 $("m-route").onclick = () => {
   const z = zone(); if(!z){ status("Crée d'abord une zone."); return; }
-  const pts = z.pts.filter(p => visible(p) && ready(p));
+  const all = z.pts.filter(p => visible(p) && ready(p)), pts = all.filter(p => !inDanger(p)), skipped = all.length - pts.length;
   if(!pts.length){ route = null; draw(); status("Aucune ressource disponible avec ces filtres."); return; }
   const start = z.me ? {x: z.me.x, y: z.me.y, me: true} : pts[0];
   const left = pts.filter(p => p !== start), path = [start];
@@ -191,7 +238,7 @@ $("m-route").onclick = () => {
     }
   }
   route = path; draw();
-  status(`Chemin de ${pts.length} ressource(s), à suivre dans l'ordre des numéros.` + (z.me ? "" : " Astuce : place « Je suis ici » pour partir de ta position."));
+  status(`Chemin de ${pts.length} ressource(s), à suivre dans l'ordre des numéros.` + (skipped ? ` ${skipped} ressource(s) ignorée(s) : zone de danger.` : "") + (z.me ? "" : " Astuce : place « Je suis ici » pour partir de ta position."));
 };
 
 load(); fillZones(); renderPick();
