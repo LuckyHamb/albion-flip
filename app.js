@@ -68,8 +68,9 @@ async function run(quick){
     if(quick){const h=hotLoad(host),pi=new Set(pinsLoad().flatMap(p=>[p.r.it[0],p.r.from&&p.r.from[0]]));ids=ids.filter(i=>i in h||pi.has(i));if(ids.length<20)quick=false,ids=items.map(x=>x[0])}
     if($("upg").checked)for(const t of [4,5,6,7,8])for(const m of MATS)ids.push(`T${t}_${m}`);
     const chunks=[];for(let i=0;i<ids.length;i+=250)chunks.push(ids.slice(i,i+250));
+    await ours(byId,from,to);render(true); // nos prix d'abord : ne dépend pas du serveur public
     const ck=[host,from,to,cat,tier,$("upg").checked].join("|");
-    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);NEWEST=newest(CACHE.rows,from);OPP=opps(CACHE.rows,byId,from,to);await ours(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
+    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){LAST=compute(CACHE.rows,byId,from,to);NEWEST=newest(CACHE.rows,from);OPP=opps(CACHE.rows,byId,from,to);render();$("prog").style.width="100%";$("go").disabled=false;return}
     const rows=[];let done=0,next=0,failed=0;
     status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
@@ -84,7 +85,7 @@ async function run(quick){
     if(!quick)LAST_FULL=Date.now();
     const list=compute(rows,byId,from,to);hotSave(host,list,quick);
     NEWEST=newest(rows,from);
-    LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);await ours(rows,byId,from,to);render();
+    LAST=list;OPP=opps(rows,byId,from,to);learn(rows,from,to);render();
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
   $("go").disabled=false;
@@ -241,7 +242,7 @@ function opps(rows,byId,from,to){
 // « Nos prix » : flips calculés seulement avec les ordres vus par NOTRE client Albion Data
 // (serveur local nos_prix.py sur le PC). Le PC envoie ses meilleurs flips à l'équipe (sujet « -flips »).
 const PC="http://127.0.0.1:8099",LOCAL=location.origin===PC?"/ordres":PC+"/ordres",LOC={"3005":"Caerleon","3003":"Black Market"};
-let OURS=[],LOCAL_OK=false,OURS_BY="",OURS_AT=0,OURS_SENT="";
+let OURS=[],TODO=[],LOCAL_OK=false,OURS_BY="",OURS_AT=0,OURS_SENT="";
 function toRows(d){const g=new Map();
   for(const o of d.ordres||[]){const city=LOC[o.l];if(!city||typeof o.i!=="string")continue;const k=o.i+"|"+o.q+"|"+city;let r=g.get(k);
     if(!r)g.set(k,r={item_id:o.i,quality:o.q,city,sell_price_min:0,sell_price_min_date:"0001",buy_price_max:0,buy_price_max_date:"0001",sell_amount:0,buy_amount:0});
@@ -253,14 +254,14 @@ function pack(r){return {i:r.it[0],f:r.from?r.from[0]:0,m:r.mat?[r.mat.id,r.mat.
 function unpack(x,at,I){const it=I.get(x.i),from=x.f?I.get(x.f):undefined,el=(Date.now()-at)/60000;
   if(!it||(x.f&&!from)||![x.q,x.b,x.s,x.p,x.c,x.a,x.n].every(v=>typeof v==="number"))return null;
   return {it,from,mat:Array.isArray(x.m)&&typeof x.m[0]==="string"?{id:x.m[0],n:+x.m[1]||0}:undefined,q:x.q,buy:x.b,sell:x.s,profit:x.p,pct:x.c,ab:x.a+el,sb:x.a+el,n:x.n,up:typeof x.u==="string"&&x.u?x.u.slice(0,120):undefined,pub:x.o===1,mode:"instant",city:"Caerleon"}}
-async function ours(rows,byId,from,to){
+async function ours(byId,from,to){
   let d=null;try{const r=await fetch(LOCAL,{cache:"no-store"});if(r.ok)d=await r.json()}catch(e){}
   LOCAL_OK=!!d;if(!d)return;
-  const mats=rows.filter(r=>/_(RUNE|SOUL|RELIC)$/.test(r.item_id)); // matériaux d'amélioration : prix publics
-  // Demande du marché noir = nos relevés. Prix Caerleon = nos relevés, sinon prix public marqué « à vérifier ».
-  const L=toRows(d),mine=new Set(L.filter(r=>r.city===from).map(r=>r.item_id+"|"+r.quality));
-  const pub=rows.filter(r=>r.city===from&&!/_(RUNE|SOUL|RELIC)$/.test(r.item_id)&&!mine.has(r.item_id+"|"+r.quality)).map(r=>({...r,pub:true}));
-  OURS=compute([...L,...pub,...mats],byId,from,to);OURS_BY=TEAM?me():"Moi";OURS_AT=Date.now();
+  // Uniquement nos relevés (aucun prix public), matériaux d'amélioration compris.
+  const L=toRows(d);OURS=compute(L,byId,from,to);
+  // Ce que le marché noir demande (nos relevés) mais qu'on n'a pas encore vu à Caerleon : à chercher en jeu.
+  const mine=new Set(L.filter(r=>r.city===from&&r.sell_price_min).map(r=>r.item_id+"|"+r.quality));
+  TODO=L.filter(r=>r.city===to&&r.buy_price_max&&byId.has(r.item_id)&&!mine.has(r.item_id+"|"+r.quality)).sort((a,b)=>b.buy_price_max-a.buy_price_max).slice(0,12);OURS_BY=TEAM?me():"Moi";OURS_AT=Date.now();
   const seen=new Set(),top=OURS.filter(r=>!seen.has(r.it[0])&&seen.add(r.it[0])).slice(0,15).map(pack),j=JSON.stringify(top);
   if(TEAM&&j!==OURS_SENT){OURS_SENT=j;fetch(NTFY+teamTopic()+"-flips",{method:"POST",body:JSON.stringify({t:"flips",by:OURS_BY,at:OURS_AT,list:top})}).catch(()=>{})}}
 function teamFlips(ev){if(LOCAL_OK||!DATA||!Array.isArray(ev.list)||typeof ev.at!=="number"||ev.at<OURS_AT)return;
@@ -270,6 +271,9 @@ function oursInfo(){if(!LOCAL_OK&&/Windows/.test(navigator.userAgent))return (lo
   return OURS_AT?`Flips calculés avec les prix vus par ${OURS_BY}, envoyés il y a ${ago((Date.now()-OURS_AT)/60000)}. ×N = combien le marché noir en demande.`:"Les flips « Nos prix » viennent du PC de l'équipe qui lance « Lancer nos prix.bat »."}
 function render(keep){feed();$("opp-n").textContent=OPP.length?OPP.length:"";$("ours-n").textContent=OURS.length?OURS.length:"";
   $("ours-info").hidden=TAB!=="ours";$("ours-info").textContent=oursInfo();
+  if(TAB==="ours"&&LOCAL_OK&&TODO.length){const w=document.createElement("div");w.className="todo";const h=document.createElement("b");h.textContent="À chercher au marché de Caerleon (le marché noir les demande, tu ne les as pas encore vus) :";w.appendChild(h);
+    const I=new Map(DATA.items.map(y=>[y[0],y]));for(const r of TODO){const it=I.get(r.item_id);if(!it)continue;const li=document.createElement("div");li.textContent=`${it[1]} T${it[3]}.${it[4]} ${QUAL[r.quality]} · ×${r.buy_amount} à ${fmt(r.buy_price_max)}`;w.appendChild(li)}
+    $("ours-info").appendChild(w)}
   // Sur le PC, le site github.io ne peut pas joindre 127.0.0.1 : bouton pour ouvrir la version PC servie par notre serveur.
   if(!LOCAL_OK&&location.origin!==PC&&/Windows/.test(navigator.userAgent)){const a=document.createElement("a");a.className="pinb";a.style.marginLeft="8px";a.textContent="Ouvrir la version PC (nos prix)";
     a.href=PC+"/?equipe="+encodeURIComponent(TEAM)+"&nom="+encodeURIComponent(store("name")||"");$("ours-info").appendChild(a)}show(TAB==="opp"?OPP:TAB==="ours"?OURS:LAST,keep)}
