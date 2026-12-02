@@ -63,11 +63,11 @@ async function run(quick){
     const byId=new Map(items.map(x=>[x[0],x]));
     const host=$("server").value;
     let ids=items.map(x=>x[0]);
-    if(quick){const h=hotLoad(host);ids=ids.filter(i=>i in h);if(ids.length<20)quick=false,ids=items.map(x=>x[0])}
+    if(quick){const h=hotLoad(host),pi=new Set(pinsLoad().flatMap(p=>[p.r.it[0],p.r.from&&p.r.from[0]]));ids=ids.filter(i=>i in h||pi.has(i));if(ids.length<20)quick=false,ids=items.map(x=>x[0])}
     if($("upg").checked)for(const t of [4,5,6,7,8])for(const m of MATS)ids.push(`T${t}_${m}`);
     const chunks=[];for(let i=0;i<ids.length;i+=250)chunks.push(ids.slice(i,i+250));
     const ck=[host,from,to,cat,tier,$("upg").checked].join("|");
-    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){show(compute(CACHE.rows,byId,from,to).slice(0,SHOWN));$("prog").style.width="100%";$("go").disabled=false;return}
+    if(!quick&&CACHE.key===ck&&Date.now()-CACHE.at<180000){show(compute(CACHE.rows,byId,from,to));$("prog").style.width="100%";$("go").disabled=false;return}
     const rows=[];let done=0,next=0,failed=0;
     status(quick?`Scan rapide des ${ids.length} meilleurs objets…`:`Scan complet de ${ids.length} objets…`);
     const locs=from==="all"?[...CITIES.filter(c=>c!=="Black Market"&&c!==to),to]:[from,to];
@@ -81,7 +81,7 @@ async function run(quick){
     if(!failed&&!quick)CACHE={key:ck,at:Date.now(),rows};
     if(!quick)LAST_FULL=Date.now();
     const list=compute(rows,byId,from,to);hotSave(host,list,quick);
-    show(list.slice(0,SHOWN));
+    show(list);
     if(failed)status($("status").textContent+` (${failed} paquet(s) d'objets non scannés : serveur saturé)`);
   }catch(e){status(e.message||"Erreur réseau : vérifie ta connexion.")}
   $("go").disabled=false;
@@ -127,9 +127,7 @@ function compute(rows,byId,from,to){
         up:`${fmt(buy)} (.${e}) + ${cnt[e]} ${MAT_FR[e]} × ${fmt(mat.sell_price_min)} = ${fmt(upCost)}`});
     }
   }
-  // Un seul flip par objet vendu (le plus rentable), du plus gros profit au plus petit.
-  const seen=new Set();
-  return out.sort((x,y)=>y.profit-x.profit).filter(r=>!seen.has(r.it[0])&&seen.add(r.it[0]));
+  return out.sort((x,y)=>y.profit-x.profit);
 }
 
 const ENCH_VAR=["var(--e0)","var(--e1)","var(--e2)","var(--e3)","var(--e4)"];
@@ -139,18 +137,31 @@ function pic(id,q,e,label,cls,title){
   const img=document.createElement("img");img.loading="lazy";img.alt=title;img.src=`https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=104&quality=${q}`;
   const c=document.createElement("figcaption");c.textContent=label;ic.appendChild(img);f.append(ic,c);return f}
 function skeleton(){const box=$("list");box.textContent="";for(let i=0;i<4;i++){const d=document.createElement("div");d.className="skel";box.appendChild(d)}}
-function show(list){
-  const box=$("list");box.textContent="";
+// Flips « gardés » : restent en haut, même après un nouveau scan, jusqu'à ce qu'on les retire.
+let LAST=[];
+function pinKey(r){return r.it[0]+"|"+r.q+"|"+(r.from?r.from[0]:"")}
+function pinsLoad(){try{return JSON.parse(store("pins")||"[]")}catch(e){return []}}
+function togglePin(r){let p=pinsLoad();const k=pinKey(r);
+  if(p.some(x=>x.k===k))p=p.filter(x=>x.k!==k);else{const {pinned,old,...s}=r;p.push({k,at:Date.now(),r:s})}
+  store("pins",JSON.stringify(p));show(LAST,true)}
+function show(all,keepStatus){
+  LAST=all;const box=$("list");box.textContent="";
+  const pins=pinsLoad(),pk=new Set(pins.map(p=>p.k)),fresh=new Map();for(const r of all){const k=pinKey(r);if(!fresh.has(k))fresh.set(k,r)}
+  const pinned=pins.map(p=>fresh.has(p.k)?{...fresh.get(p.k),pinned:true}:{...p.r,pinned:true,old:true,ab:p.r.ab+(Date.now()-p.at)/60000,sb:p.r.sb+(Date.now()-p.at)/60000});
+  // Un seul flip par objet vendu (le plus rentable).
+  const seen=new Set(pinned.map(r=>r.it[0]));
+  const list=[...pinned,...all.filter(r=>!pk.has(pinKey(r))&&!seen.has(r.it[0])&&seen.add(r.it[0])).slice(0,SHOWN)];
   $("stats").hidden=!list.length;
   if(!list.length){const d=document.createElement("div");d.className="empty";d.textContent="Aucun flip rentable avec ces réglages. Essaie un âge de prix plus long ou une autre catégorie.";box.appendChild(d);status("0 résultat.");return}
   $("s-n").textContent=list.length;$("s-best").textContent="+"+fmt(list[0].profit);
   $("s-top").textContent="+"+fmt(list.slice(0,10).reduce((s,r)=>s+r.profit,0));
-  status(`Classés du plus gros profit au plus petit · mis à jour à ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`);
+  if(!keepStatus)status(`Classés du plus gros profit au plus petit · mis à jour à ${new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}`);
   list.forEach((r,i)=>{
     const row=document.createElement("article");row.className="row";
     const src=r.from||r.it,ic=document.createElement("div");ic.className="trade";
     const buy=pic(src[0],r.q,src[4],"Acheter","buy",`${src[1]} T${src[3]}.${src[4]}`);
-    const rk=document.createElement("span");rk.className="rank"+(i<3?" r"+(i+1):"");rk.textContent=i+1;buy.firstChild.appendChild(rk);
+    const n0=i-pinned.length,rk=document.createElement("span");rk.className="rank"+(r.pinned?" pin":n0<3?" r"+(n0+1):"");rk.textContent=r.pinned?"★":n0+1;buy.firstChild.appendChild(rk);
+    if(r.pinned)row.classList.add("pinned");
     const ar=document.createElement("span");ar.className="arrow";ar.textContent="→";
     ic.append(buy);
     if(r.mat)ic.append(pic(r.mat.id,1,0,"+"+r.mat.n,"mat",`${r.mat.n} ${MAT_FR[src[4]]}`));
@@ -167,7 +178,10 @@ function show(list){
     if(r.up){const u=document.createElement("div");u.className="upg";u.textContent="Amélioration : "+r.up;mid.appendChild(u)}
     const p=document.createElement("div");p.className="profit";
     const g=document.createElement("span");g.className="gain";g.textContent="+"+fmt(r.profit);
-    const s=document.createElement("small");s.textContent=r.pct.toFixed(0)+" % de marge";p.append(g,s);
+    const s=document.createElement("small");s.textContent=r.old?"plus vu rentable · ancien prix":r.pct.toFixed(0)+" % de marge";
+    const pb=document.createElement("button");pb.type="button";pb.className="pinb";pb.textContent=r.pinned?"Retirer":"Garder";
+    pb.title=r.pinned?"Ne plus garder ce flip en haut":"Garder ce flip en haut de la liste, même après un nouveau scan";pb.onclick=()=>togglePin(r);
+    p.append(g,s,pb);
     row.append(ic,mid,p);box.appendChild(row);
   });
 }
