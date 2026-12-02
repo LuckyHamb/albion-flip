@@ -68,9 +68,14 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
 [hidden]{display:none!important}
 .chip{font:500 .85rem var(--body);color:var(--fg);background:var(--raise);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer}
 .chip[aria-pressed="true"],.chip.on{border-color:var(--accent);color:var(--accent)}
-.mapbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mapbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 12px 32px -18px rgba(0,0,0,.6)}
 .mapbox canvas{display:block;width:100%;height:auto;aspect-ratio:1;touch-action:manipulation;cursor:crosshair}
 .pickrow{display:flex;flex-wrap:wrap;gap:6px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:.78rem;color:var(--muted);padding:0 2px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:11px;height:11px;border-radius:50%;border:2.5px solid var(--c);display:inline-block}
+.legend b{font:700 .7rem var(--mono);color:#0b0c0e;background:var(--c);border-radius:999px;padding:1px 6px}
+.legend .sep{width:1px;height:14px;background:var(--line)}
 .ichip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 6px}.ichip img{width:28px;height:28px}
 @media (max-width:480px){.row{grid-template-columns:36px 1fr}.row img{width:36px;height:36px}.profit{grid-column:2;text-align:left}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -143,6 +148,11 @@ select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);ou
         <label>Tier minimum <select id="m-tmin"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
       </div>
     </section>
+    <div class="legend" aria-label="Légende">
+      <span><i style="--c:#c9893a"></i>Bois</span><span><i style="--c:#a7b0ba"></i>Pierre</span><span><i style="--c:#4f9be8"></i>Minerai</span><span><i style="--c:#5fc46e"></i>Fibre</span><span><i style="--c:#e0707a"></i>Peau</span>
+      <span class="sep"></span>
+      <span><b style="--c:#8d939b">.0</b><b style="--c:#3fbf63">.1</b><b style="--c:#3d8ef0">.2</b><b style="--c:#a55ef0">.3</b><b style="--c:#e8b53a">.4</b></span>
+    </div>
     <div class="mapbox"><canvas id="m-canvas" width="900" height="900" aria-label="Carte de la zone : touche pour ajouter une ressource"></canvas></div>
     <div class="panel" id="m-pick" hidden>
       <div class="pickrow" id="m-types"></div>

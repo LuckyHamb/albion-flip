@@ -132,61 +132,73 @@ function resize(){
 window.addEventListener("resize", () => { if(!$("v-carte").hidden) resize(); });
 function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 function draw(){
-  const W = cv.width, z = zone();
-  ctx.fillStyle = css("--raise"); ctx.fillRect(0, 0, W, W);
+  const W = cv.width, z = zone(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const BG = css("--panel"), LINE = css("--line"), FG = css("--fg"), MUTED = css("--muted"), ACC = css("--accent"), BAD = css("--bad");
+  ctx.clearRect(0, 0, W, W); ctx.fillStyle = BG; ctx.fillRect(0, 0, W, W);
   const img = bg();
   if(img && img.complete && img.naturalWidth){
     const k = Math.min(W / img.naturalWidth, W / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
-    ctx.globalAlpha = .85; ctx.drawImage(img, (W - w) / 2, (W - h) / 2, w, h); ctx.globalAlpha = 1;
+    ctx.globalAlpha = .55; ctx.drawImage(img, (W - w) / 2, (W - h) / 2, w, h); ctx.globalAlpha = 1;
   } else {
-    ctx.strokeStyle = css("--line"); ctx.lineWidth = 1;
-    for(let i = 1; i < 10; i++){ const p = Math.round(W * i / 10) + .5; ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, W); ctx.moveTo(0, p); ctx.lineTo(W, p); ctx.stroke(); }
+    ctx.fillStyle = LINE; const step = W / 24, dot = Math.max(1, dpr * 1.1);
+    for(let gx = step / 2; gx < W; gx += step) for(let gy = step / 2; gy < W; gy += step){ ctx.beginPath(); ctx.arc(gx, gy, dot, 0, Math.PI * 2); ctx.fill(); }
   }
-  if(!z){ ctx.fillStyle = css("--muted"); ctx.font = `${Math.round(W/28)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.fillText("Crée une zone pour commencer", W/2, W/2); return; }
-  const dpr = Math.min(2, window.devicePixelRatio || 1), r = Math.max(W / 34, 15 * dpr);
-  if(route && route.length > 1){
-    ctx.strokeStyle = css("--accent"); ctx.lineWidth = Math.max(2, r / 5); ctx.setLineDash([r / 1.6, r / 2.4]); ctx.lineCap = "round"; ctx.beginPath();
-    route.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * W) : ctx.moveTo(p.x * W, p.y * W)); ctx.stroke(); ctx.setLineDash([]);
-  }
+  const vg = ctx.createRadialGradient(W / 2, W / 2, W * .35, W / 2, W / 2, W * .75); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.18)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, W);
+  if(!z){ ctx.fillStyle = MUTED; ctx.font = `500 ${Math.round(W / 30)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.fillText("Crée une zone pour commencer", W / 2, W / 2); return; }
+  const r = Math.max(W / 40, 13 * dpr);
   for(const d of dangers()){
-    const left = 1 - (Date.now() - d.at) / DANGER_MS, R = DANGER_R * W;
-    ctx.beginPath(); ctx.arc(d.x * W, d.y * W, R, 0, Math.PI * 2);
-    ctx.fillStyle = css("--bad"); ctx.globalAlpha = .12 + .14 * left; ctx.fill(); ctx.globalAlpha = .9;
-    ctx.lineWidth = Math.max(2, r / 7); ctx.setLineDash([r / 2, r / 3]); ctx.strokeStyle = css("--bad"); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = css("--bad"); ctx.font = `700 ${Math.round(r * .9)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText("⚠ " + Math.ceil(left * DANGER_MS / 60000) + " min", d.x * W, d.y * W - R + r * .8); ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
+    const left = 1 - (Date.now() - d.at) / DANGER_MS, R = DANGER_R * W, x = d.x * W, y = d.y * W;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, BAD + "55"); g.addColorStop(1, BAD + "10");
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fillStyle = g; ctx.globalAlpha = .5 + .5 * left; ctx.fill();
+    ctx.lineWidth = Math.max(1.5, dpr * 1.5); ctx.strokeStyle = BAD; ctx.globalAlpha = .7; ctx.stroke(); ctx.globalAlpha = 1;
+    pill("⚠ " + Math.ceil(left * DANGER_MS / 60000) + " min", x, y - R, BAD, "#ffffff", r * .55);
+  }
+  function path(){ ctx.beginPath(); route.forEach((p, i) => i ? ctx.lineTo(p.x * W, p.y * W) : ctx.moveTo(p.x * W, p.y * W)); }
+  function arrow(a, b, col, rr){
+    const ax = a.x * W, ay = a.y * W, bx = b.x * W, by = b.y * W, L = Math.hypot(bx - ax, by - ay); if(L < rr * 4) return;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, ang = Math.atan2(by - ay, bx - ax), s = rr * .45;
+    ctx.save(); ctx.translate(mx, my); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * .7, s * .75); ctx.lineTo(-s * .7, -s * .75); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.restore();
+  }
+  if(route && route.length > 1){
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = ACC + "33"; ctx.lineWidth = r * .55; path(); ctx.stroke();
+    ctx.strokeStyle = ACC; ctx.lineWidth = Math.max(2, r / 7); path(); ctx.stroke();
+    for(let i = 1; i < route.length; i++) arrow(route[i - 1], route[i], ACC, r);
   }
   const order = new Map(); if(route) route.forEach((p, i) => { if(!p.me) order.set(p, i + (z.me ? 0 : 1)); });
   for(const p of z.pts){
     if(!visible(p)) continue;
     const T = TYPES.find(t => t.k === p.type) || TYPES[0], on = ready(p), x = p.x * W, y = p.y * W;
-    ctx.globalAlpha = on ? 1 : .35;
-    // pastille : fond, icône officielle, contour couleur du type
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = css("--panel"); ctx.fill();
+    ctx.globalAlpha = on ? 1 : .3;
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = r * .6; ctx.shadowOffsetY = r * .15;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = BG; ctx.fill(); ctx.restore();
     const im = icon(itemId(p.type, p.t, p.e));
-    if(im.complete && im.naturalWidth && !im.bad){ ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * .92, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(im, x - r * 1.15, y - r * 1.15, r * 2.3, r * 2.3); ctx.restore(); }
-    else { ctx.beginPath(); ctx.arc(x, y, r * .55, 0, Math.PI * 2); ctx.fillStyle = T.c; ctx.fill(); }
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(2.5, r / 5); ctx.strokeStyle = T.c; ctx.stroke();
-    if(p === sel){ ctx.beginPath(); ctx.arc(x, y, r * 1.28, 0, Math.PI * 2); ctx.lineWidth = Math.max(2, r / 7); ctx.strokeStyle = css("--fg"); ctx.stroke(); }
-    // étiquette tier.enchant, couleur de l'enchantement
-    const label = `${p.t}.${p.e}`; ctx.font = `700 ${Math.round(r * .62)}px "JetBrains Mono", ui-monospace, monospace`;
-    const tw = ctx.measureText(label).width + r * .5, th = r * .78, lx = x - tw / 2, ly = y + r * .72;
-    ctx.fillStyle = ENCH[p.e] || ENCH[0]; roundRect(lx, ly, tw, th, th / 2); ctx.fill();
-    ctx.fillStyle = "#0b0c0e"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, x, ly + th / 2 + 1);
-    // numéro d'ordre du chemin
+    if(im.complete && im.naturalWidth && !im.bad){ ctx.save(); ctx.beginPath(); ctx.arc(x, y, r * .86, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(im, x - r * 1.05, y - r * 1.05, r * 2.1, r * 2.1); ctx.restore(); }
+    else { ctx.beginPath(); ctx.arc(x, y, r * .45, 0, Math.PI * 2); ctx.fillStyle = T.c; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = Math.max(2, r / 6.5); ctx.strokeStyle = T.c; ctx.stroke();
+    if(p === sel){ ctx.beginPath(); ctx.arc(x, y, r * 1.3, 0, Math.PI * 2); ctx.lineWidth = Math.max(1.5, r / 9); ctx.strokeStyle = FG; ctx.stroke(); }
+    pill(p.t + "." + p.e, x, y + r * 1.05, ENCH[p.e] || ENCH[0], "#0b0c0e", r * .5);
     if(order.has(p)){
-      const bx = x + r * .8, by = y - r * .8, br = r * .42;
-      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = css("--accent"); ctx.fill();
-      ctx.fillStyle = "#0b0c0e"; ctx.font = `700 ${Math.round(br * 1.15)}px Inter, system-ui, sans-serif`; ctx.fillText(String(order.get(p)), bx, by + 1);
+      const bx = x + r * .78, by = y - r * .78, br = r * .4;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = ACC; ctx.fill(); ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = BG; ctx.stroke();
+      ctx.fillStyle = "#0b0c0e"; ctx.font = `700 ${Math.round(br * 1.1)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(order.get(p)), bx, by + .5); ctx.textBaseline = "alphabetic";
     }
-    ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1;
   }
   if(z.me){
     const x = z.me.x * W, y = z.me.y * W;
-    ctx.beginPath(); ctx.moveTo(x, y - r * 1.4); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); ctx.closePath();
-    ctx.fillStyle = css("--accent"); ctx.fill(); ctx.strokeStyle = "#0b0c0e"; ctx.lineWidth = r / 6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r * .95, 0, Math.PI * 2); ctx.fillStyle = ACC + "30"; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, r * .42, 0, Math.PI * 2); ctx.fillStyle = ACC; ctx.fill(); ctx.lineWidth = Math.max(2, r / 6); ctx.strokeStyle = "#ffffff"; ctx.stroke();
+    pill("Toi", x, y + r * 1.0, ACC, "#0b0c0e", r * .5);
   }
-  if(pending){ ctx.beginPath(); ctx.arc(pending.x * W, pending.y * W, r, 0, Math.PI * 2); ctx.strokeStyle = css("--accent"); ctx.lineWidth = r / 3; ctx.stroke(); }
+  if(pending){ ctx.beginPath(); ctx.arc(pending.x * W, pending.y * W, r, 0, Math.PI * 2); ctx.setLineDash([r / 3, r / 4]); ctx.strokeStyle = ACC; ctx.lineWidth = Math.max(2, r / 6); ctx.stroke(); ctx.setLineDash([]); }
+}
+function pill(text, cx, top, bgc, fgc, fs){
+  ctx.font = `700 ${Math.round(fs)}px "JetBrains Mono", ui-monospace, monospace`;
+  const w = ctx.measureText(text).width + fs * .9, h = fs * 1.45;
+  ctx.fillStyle = bgc; roundRect(cx - w / 2, top, w, h, h / 2); ctx.fill();
+  ctx.fillStyle = fgc; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, cx, top + h / 2 + .5); ctx.textBaseline = "alphabetic";
 }
 cv.addEventListener("click", ev => {
   const z = zone(); if(!z){ status("Crée d'abord une zone."); return; }
