@@ -146,14 +146,44 @@ let LAST=[],CALC_AT=0,PREV=null;
 // « Fait » : le flip disparaît jusqu'à ce que ses prix soient remis à jour (3 h max).
 function doneLoad(){try{return JSON.parse(store("done")||"{}")}catch(e){return {}}}
 function priceT(r){return CALC_AT-Math.min(r.ab,r.sb)*60000}
-function markDone(r){const d=doneLoad(),now=Date.now();d[pinKey(r)]={at:now,t:r.old?now:priceT(r)};
-  for(const k in d)if(now-d[k].at>10800000)delete d[k];store("done",JSON.stringify(d));
-  if(r.pinned)store("pins",JSON.stringify(pinsLoad().filter(x=>x.k!==pinKey(r))));show(LAST,true)}
 function pinKey(r){return r.it[0]+"|"+r.q+"|"+(r.from?r.from[0]:"")}
 function pinsLoad(){try{return JSON.parse(store("pins")||"[]")}catch(e){return []}}
-function togglePin(r){let p=pinsLoad();const k=pinKey(r);
-  if(p.some(x=>x.k===k))p=p.filter(x=>x.k!==k);else{const {pinned,old,...s}=r;p.push({k,at:Date.now(),r:s})}
-  store("pins",JSON.stringify(p));show(LAST,true)}
+// Chaque action (garder, retirer, fait) est un événement : appliqué ici, puis envoyé à l'équipe.
+function applyEv(ev){
+  let p=pinsLoad();const d=doneLoad(),now=Date.now();
+  if(ev.t==="pin"&&!p.some(x=>x.k===ev.k))p.push({k:ev.k,at:ev.at,r:ev.r});
+  if(ev.t==="unpin"||ev.t==="done")p=p.filter(x=>x.k!==ev.k);
+  if(ev.t==="done")d[ev.k]=ev.d;
+  for(const k in d)if(now-d[k].at>10800000)delete d[k];
+  store("pins",JSON.stringify(p));store("done",JSON.stringify(d));
+}
+function act(ev){applyEv(ev);teamSend(ev);show(LAST,true)}
+function markDone(r){const now=Date.now();act({t:"done",k:pinKey(r),d:{at:now,t:r.old?now:priceT(r)}})}
+function togglePin(r){const k=pinKey(r);
+  if(pinsLoad().some(x=>x.k===k))act({t:"unpin",k});else{const {pinned,old,...s}=r;act({t:"pin",k,at:Date.now(),r:s})}}
+
+// Équipe : les flips gardés et « Fait » sont partagés entre les appareils qui ont le même code,
+// via ntfy.sh (gratuit, sans compte). ponytail: messages gardés 12 h par ntfy.sh ; au-delà, chaque appareil garde son état local.
+const NTFY="https://ntfy.sh/";let TEAM=store("team")||"",ES=null;
+function teamTopic(){return "albionflip-"+TEAM}
+function teamSend(ev){if(TEAM)fetch(NTFY+teamTopic(),{method:"POST",body:JSON.stringify(ev)}).catch(()=>{})}
+function teamMsg(txt){try{applyEv(JSON.parse(txt))}catch(e){}}
+async function teamSync(){if(!TEAM)return;
+  try{const r=await fetch(NTFY+teamTopic()+"/json?poll=1&since=12h");
+    for(const l of (await r.text()).split("\n"))if(l.trim()){const m=JSON.parse(l);if(m.event==="message")teamMsg(m.message)}
+    refresh()}catch(e){}
+  if(ES)ES.close();ES=new EventSource(NTFY+teamTopic()+"/sse");
+  ES.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event==="message"){teamMsg(m.message);refresh()}}catch(x){}};
+  teamUI()}
+function refresh(){if(LAST.length||pinsLoad().length)show(LAST,true)}
+function teamUI(){$("team").textContent=TEAM?"Équipe connectée · inviter":"Jouer en équipe";$("team").classList.toggle("on",!!TEAM)}
+$("team").onclick=async()=>{
+  if(!TEAM){const a=new Uint8Array(9);crypto.getRandomValues(a);TEAM=[...a].map(x=>x.toString(36).padStart(2,"0")).join("");store("team",TEAM);teamSync()}
+  const link=location.origin+location.pathname+"?equipe="+TEAM;
+  try{await navigator.clipboard.writeText(link);status("Lien copié ! Envoie-le à ton pote : "+link)}catch(e){status("Envoie ce lien à ton pote : "+link)}};
+{const q=new URLSearchParams(location.search).get("equipe");
+  if(q&&/^[a-z0-9]{6,40}$/.test(q)){TEAM=q;store("team",q);history.replaceState(null,"",location.pathname)}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TEAM)teamSync()});
 function show(all,keepStatus){
   LAST=all;const box=$("list");box.textContent="";
   const pins=pinsLoad(),pk=new Set(pins.map(p=>p.k)),fresh=new Map();for(const r of all){const k=pinKey(r);if(!fresh.has(k))fresh.set(k,r)}
@@ -216,5 +246,5 @@ let AUTO=null;
 // Auto : scan rapide des objets rentables récents chaque minute, scan complet toutes les 10 min.
 $("auto").onchange=()=>{clearInterval(AUTO);AUTO=null;store("auto",$("auto").checked?"1":"0");
   if($("auto").checked){CACHE={};if(!$("go").disabled)run(false);AUTO=setInterval(()=>{if(!$("go").disabled&&!document.hidden){CACHE={};run(Date.now()-LAST_FULL<FULL_EVERY)}},60000)}};
-fillCities();loadItems().catch(()=>status("Impossible de charger la liste des objets."));
+fillCities();teamUI();teamSync();loadItems().catch(()=>status("Impossible de charger la liste des objets."));
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
