@@ -274,8 +274,11 @@ function oursInfo(){if(!LOCAL_OK&&/Windows/.test(navigator.userAgent))return (lo
   return OURS_AT?`Flips calculés avec les prix vus par ${OURS_BY}, envoyés il y a ${ago((Date.now()-OURS_AT)/60000)}. ×N = combien le marché noir en demande.`:"Les flips « Nos prix » viennent du PC de l'équipe qui lance « Lancer nos prix.bat »."}
 function render(keep){feed();$("opp-n").textContent=OPP.length?OPP.length:"";$("ours-n").textContent=OURS.length?OURS.length:"";
   $("ours-info").hidden=TAB!=="ours";$("ours-info").textContent=oursInfo();
-  if(TAB==="ours"&&LOCAL_OK&&TODO.length){const w=document.createElement("div");w.className="todo";const h=document.createElement("b");h.textContent="À chercher au marché de Caerleon (le marché noir les demande, tu ne les as pas encore vus) :";w.appendChild(h);
-    const I=new Map(DATA.items.map(y=>[y[0],y]));for(const r of TODO){const it=I.get(r.item_id);if(!it)continue;const li=document.createElement("div");li.textContent=`${it[1]} T${it[3]}.${it[4]} ${QUAL[r.quality]} · ×${r.buy_amount} à ${fmt(r.buy_price_max)}`;w.appendChild(li)}
+  if(TAB==="ours"&&LOCAL_OK&&TODO.length){const w=document.createElement("div");w.className="todo";const h=document.createElement("b");h.textContent="À chercher au marché de Caerleon (le marché noir les demande, tu ne les as pas encore vus). Clique pour copier le nom :";w.appendChild(h);
+    const I=new Map(DATA.items.map(y=>[y[0],y]));for(const r of TODO){const it=I.get(r.item_id);if(!it)continue;const li=document.createElement("button");li.type="button";li.className="todo-it";li.title="Copier le nom (à coller dans la recherche du marché)";
+      const im=document.createElement("img");im.alt="";im.loading="lazy";im.src=`https://render.albiononline.com/v1/item/${encodeURIComponent(r.item_id)}.png?size=64&quality=${r.quality}`;
+      const t=document.createElement("span");t.textContent=`${it[1]} T${it[3]}.${it[4]} ${QUAL[r.quality]} · ×${r.buy_amount} à ${fmt(r.buy_price_max)}`;li.append(im,t);
+      li.onclick=()=>navigator.clipboard.writeText(it[1]).then(()=>{t.textContent="✓ Nom copié : colle-le dans la recherche du marché";setTimeout(()=>render(true),1500)}).catch(()=>{});w.appendChild(li)}
     $("ours-info").appendChild(w)}
   // Sur le PC, le site github.io ne peut pas joindre 127.0.0.1 : bouton pour ouvrir la version PC servie par notre serveur.
   if(!LOCAL_OK&&location.origin!==PC&&/Windows/.test(navigator.userAgent)){const a=document.createElement("a");a.className="pinb";a.style.marginLeft="8px";a.textContent="Ouvrir la version PC (nos prix)";
